@@ -23,4 +23,4 @@ taskkill /f /im ShakeCursor.exe & C:\Windows\Microsoft.NET\Framework64\v4.0.3031
 ```
 
 ## Author
-Created by **Aneek Karmakar**
+Created by **Aneek**
