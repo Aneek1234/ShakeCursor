@@ -5,10 +5,18 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
+
+[assembly: AssemblyTitle("ShakeCursor")]
+[assembly: AssemblyDescription("Lightweight macOS-style Shake-to-Locate cursor utility for Windows")]
+[assembly: AssemblyProduct("ShakeCursor")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Aneek")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 
 namespace ShakeCursor
 {
@@ -19,14 +27,20 @@ namespace ShakeCursor
         public int MinStrokePx = 80;
         public int MinVelocityPxPerSec = 1200;
         public int ShakeThreshold = 4;
+        public int TimeWindowMs = 550;      // 100 - 1500 ms (0.10 s - 1.50 s)
         public int ResetDelayMs = 500;
 
         public const int AnimSteps = 10;
         public const int FrameDelayMs = 15;
-        public const double TimeWindowSec = 0.55;
+        public const int TestPreviewHoldMs = 1500;
 
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string AppName = "ShakeCursor";
+
+        public double TimeWindowSec
+        {
+            get { return TimeWindowMs / 1000.0; }
+        }
 
         private static string ConfigDir
         {
@@ -117,6 +131,7 @@ namespace ShakeCursor
             MinStrokePx = 80;
             MinVelocityPxPerSec = 1200;
             ShakeThreshold = 4;
+            TimeWindowMs = 550;
             ResetDelayMs = 500;
         }
 
@@ -133,6 +148,7 @@ namespace ShakeCursor
                     "MinStrokePx=" + MinStrokePx,
                     "MinVelocityPxPerSec=" + MinVelocityPxPerSec,
                     "ShakeThreshold=" + ShakeThreshold,
+                    "TimeWindowMs=" + TimeWindowMs,
                     "ResetDelayMs=" + ResetDelayMs
                 };
                 File.WriteAllLines(ConfigPath, lines);
@@ -161,6 +177,7 @@ namespace ShakeCursor
                     else if (key == "MinStrokePx") MinStrokePx = Clamp(parsed, 30, 800);
                     else if (key == "MinVelocityPxPerSec") MinVelocityPxPerSec = Clamp(parsed, 400, 2500);
                     else if (key == "ShakeThreshold") ShakeThreshold = Clamp(parsed, 2, 8);
+                    else if (key == "TimeWindowMs") TimeWindowMs = Clamp(parsed, 100, 1500);
                     else if (key == "ResetDelayMs") ResetDelayMs = Clamp(parsed, 0, 3000);
                 }
             }
@@ -271,11 +288,17 @@ namespace ShakeCursor
         private SnapTrackBar _trkReversals;
         private Label _valReversals;
 
+        private SnapTrackBar _trkWindow;
+        private Label _valWindow;
+
         private SnapTrackBar _trkDelay;
         private Label _valDelay;
 
         private Button _btnPause;
         private bool _isSyncing = false;
+
+        // Once per app/Windows session prompt flag
+        private static bool _hasShownEightShakePrompt = false;
 
         public SettingsForm(AppConfig config, Action onPreview, Action onTogglePause, Func<bool> isPausedGetter)
         {
@@ -284,11 +307,11 @@ namespace ShakeCursor
             _onTogglePause = onTogglePause;
             _isPausedGetter = isPausedGetter;
 
-            Text = "ShakeCursor v1.1.0 - Settings";
+            Text = "ShakeCursor v1.1.1 - Settings";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(460, 500);
+            ClientSize = new Size(460, 582);
             Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             BackColor = Color.FromArgb(248, 249, 250);
 
@@ -330,11 +353,20 @@ namespace ShakeCursor
             y = AddSliderRow(
                 "Shake Reversals",
                 "How many quick direction flips are needed before the cursor enlarges.",
-                "Number of rapid left-right direction reversals (2 to 8) required within a short burst.\n" +
+                "Number of rapid left-right direction reversals (2 to 8) required within the detection window.\n" +
                 "• 3–4 shakes gives the best balance between quick activation and zero false triggers.\n" +
-                "• Higher values require a longer, more deliberate shake.",
+                "• Higher values (6–8) work best with a wider Shake Detection Window.",
                 2, 8, 1, y,
                 out _trkReversals, out _valReversals);
+
+            y = AddSliderRow(
+                "Shake Detection Window",
+                "Total time allowed to complete all required shake reversals.",
+                "Time window (0.10 s to 1.50 s, default 0.55 s) to finish your shake.\n" +
+                "• Widen this (e.g. 1.00–1.20 s) when using 6–8 Shake Reversals.\n" +
+                "• Tighten this to avoid accidental triggers during fast mouse movements.",
+                100, 1500, 50, y,
+                out _trkWindow, out _valWindow);
 
             y = AddSliderRow(
                 "Shrink-Back Delay",
@@ -359,7 +391,7 @@ namespace ShakeCursor
             btnReset.Size = new Size(98, 32);
             btnReset.Click += new EventHandler(OnResetClick);
             Controls.Add(btnReset);
-            _toolTip.SetToolTip(btnReset, "Restore all five sliders to their recommended default values (96 px, 80 px, 1200 px/s, 4 shakes, 0.5 s).");
+            _toolTip.SetToolTip(btnReset, "Restore all six sliders to their recommended default values (96 px, 80 px, 1200 px/s, 4 shakes, 0.55 s, 0.5 s).");
 
             Button btnPreview = new Button();
             btnPreview.Text = "Test Size";
@@ -367,7 +399,7 @@ namespace ShakeCursor
             btnPreview.Size = new Size(82, 32);
             btnPreview.Click += new EventHandler(OnPreviewClick);
             Controls.Add(btnPreview);
-            _toolTip.SetToolTip(btnPreview, "Preview your chosen Enlarged Cursor Size immediately without shaking the mouse.");
+            _toolTip.SetToolTip(btnPreview, "Preview your chosen Enlarged Cursor Size for a fixed 1.5 seconds (independent of Shrink-Back Delay).");
 
             _btnPause = new Button();
             _btnPause.Location = new Point(208, btnY);
@@ -457,6 +489,7 @@ namespace ShakeCursor
             _trkDistance.Value = _config.MinStrokePx;
             _trkVelocity.Value = _config.MinVelocityPxPerSec;
             _trkReversals.Value = _config.ShakeThreshold;
+            _trkWindow.Value = _config.TimeWindowMs;
             _trkDelay.Value = _config.ResetDelayMs;
             UpdateLabels();
             _isSyncing = false;
@@ -468,6 +501,7 @@ namespace ShakeCursor
             _valDistance.Text = _trkDistance.Value + " px";
             _valVelocity.Text = _trkVelocity.Value + " px/s";
             _valReversals.Text = _trkReversals.Value + (_trkReversals.Value == 1 ? " shake" : " shakes");
+            _valWindow.Text = (_trkWindow.Value / 1000.0).ToString("0.00", CultureInfo.InvariantCulture) + " s";
             _valDelay.Text = (_trkDelay.Value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s";
         }
 
@@ -480,8 +514,33 @@ namespace ShakeCursor
             _config.MinStrokePx = _trkDistance.Value;
             _config.MinVelocityPxPerSec = _trkVelocity.Value;
             _config.ShakeThreshold = _trkReversals.Value;
+            _config.TimeWindowMs = _trkWindow.Value;
             _config.ResetDelayMs = _trkDelay.Value;
             _config.Save();
+
+            if (sender == _trkReversals && _config.ShakeThreshold == 8 && !_hasShownEightShakePrompt && _config.TimeWindowMs < 1000)
+            {
+                _hasShownEightShakePrompt = true;
+                const int recommendedMs = 1100;
+                DialogResult res = MessageBox.Show(
+                    this,
+                    "You set Shake Reversals to 8, which can be hard to finish within the current " +
+                    (_config.TimeWindowMs / 1000.0).ToString("0.00", CultureInfo.InvariantCulture) + " s detection window.\n\n" +
+                    "Would you like to change Shake Detection Window to the recommended 1.10 s?",
+                    "ShakeCursor - Recommended Detection Window",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information);
+
+                if (res == DialogResult.Yes)
+                {
+                    _isSyncing = true;
+                    _config.TimeWindowMs = recommendedMs;
+                    _trkWindow.Value = recommendedMs;
+                    UpdateLabels();
+                    _config.Save();
+                    _isSyncing = false;
+                }
+            }
         }
 
         private void OnResetClick(object sender, EventArgs e)
@@ -577,6 +636,7 @@ namespace ShakeCursor
         private int _shakeCount = 0;
         private long _windowStartTick = 0;
         private long _lastMoveTick = 0;
+        private long _previewHoldUntilTick = 0;
 
         private int _currentSize = 32;
 
@@ -808,6 +868,7 @@ namespace ShakeCursor
             _isPaused = !_isPaused;
             _shakeCount = 0;
             _lastDirX = 0;
+            _previewHoldUntilTick = 0;
 
             if (_isPaused)
             {
@@ -838,7 +899,7 @@ namespace ShakeCursor
         {
             if (_settingsForm == null || _settingsForm.IsDisposed)
             {
-                _settingsForm = new SettingsForm(_config, TriggerEnlarge, TogglePause, IsPaused);
+                _settingsForm = new SettingsForm(_config, TriggerPreview, TogglePause, IsPaused);
                 if (_activeIcon != null) _settingsForm.Icon = _activeIcon;
             }
             _settingsForm.RefreshPauseState();
@@ -945,14 +1006,36 @@ namespace ShakeCursor
         private void TriggerEnlarge()
         {
             if (_isPaused) return;
+            _previewHoldUntilTick = 0;
             StartScaleAnimation(_config.EnlargedSize);
             _lastMoveTick = Stopwatch.GetTimestamp();
+            _resetTimer.Start();
+        }
+
+        private void TriggerPreview()
+        {
+            if (_isPaused) return;
+            long now = Stopwatch.GetTimestamp();
+            _previewHoldUntilTick = now + (long)(Stopwatch.Frequency * (AppConfig.TestPreviewHoldMs / 1000.0));
+            _lastMoveTick = now;
+            StartScaleAnimation(_config.EnlargedSize);
             _resetTimer.Start();
         }
 
         private void ResetTimer_Tick(object sender, EventArgs e)
         {
             long now = Stopwatch.GetTimestamp();
+            if (_previewHoldUntilTick > 0)
+            {
+                if (now >= _previewHoldUntilTick)
+                {
+                    _previewHoldUntilTick = 0;
+                    _resetTimer.Stop();
+                    StartScaleAnimation(_config.DefaultSize);
+                }
+                return;
+            }
+
             double idleMs = (now - _lastMoveTick) * 1000.0 / Stopwatch.Frequency;
             double effectiveDelayMs = 45.0 + (double)_config.ResetDelayMs;
             if (idleMs >= effectiveDelayMs)
@@ -1002,7 +1085,7 @@ namespace ShakeCursor
                             if (strokeDist >= _config.MinStrokePx && velocity >= _config.MinVelocityPxPerSec)
                             {
                                 double windowElapsed = (now - _windowStartTick) / (double)Stopwatch.Frequency;
-                                if (_shakeCount == 0 || windowElapsed > AppConfig.TimeWindowSec)
+                                if (_shakeCount == 0 || windowElapsed > _config.TimeWindowSec)
                                 {
                                     _shakeCount = 1;
                                     _windowStartTick = now;

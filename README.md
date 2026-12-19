@@ -1,38 +1,48 @@
 # ShakeCursor
 
-**ShakeCursor** is a lightweight, single-file Windows utility that brings macOS-style **Shake-to-Locate** cursor enlargement to Windows 10 and Windows 11. Give your mouse a quick back-and-forth shake and the pointer smoothly scales up so you can spot it immediately across large or multi-monitor screens—with zero background bloat (~0.6 MB idle RAM) and zero external dependencies.
+A lightweight, zero-dependency, macOS-style **Shake-to-Locate** cursor utility for Windows written in a single C# file (`.NET Framework 4.x`). Shake your mouse rapidly left and right to temporarily enlarge the pointer across all system cursor states.
+
+> **⚠️ Windows 11 Smart App Control False Flag Notice**
+>
+> Because `ShakeCursor.exe` is an independent open-source release without a paid commercial code-signing certificate, **Windows 11 Smart App Control** may block downloaded copies of `ShakeCursor.exe` without offering a *"Run anyway"* button.
+>
+> **How to run it safely without disabling Windows security:**
+> Compile `ShakeCursor.cs` locally using Windows' built-in C# compiler (`csc.exe`). Locally compiled binaries are not flagged by Smart App Control:
+>
+> ```cmd
+> C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:ShakeCursor.exe ShakeCursor.cs
+> ```
+>
+> *(Alternatively, if you prefer running the precompiled executable from Releases, you may turn off Smart App Control in Windows Security — note that Microsoft makes turning it back on require a Windows reset.)*
 
 ---
 
-## Features
+## Features (v1.1.1)
 
-- **Smooth Shake-to-Locate Scaling:** Detects rapid back-and-forth mouse shakes via a low-level Windows mouse hook (`WH_MOUSE_LL`) and smoothly enlarges all 14 system cursors using cubic ease-out animation.
-- **Interactive Settings Window:** Fine-tune detection and appearance in real time:
-  - **Enlarged Cursor Size:** `32 px` – `128 px` (default: `96 px`)
-  - **Minimum Shake Distance:** `30 px` – `800 px` (default: `80 px`)
-  - **Minimum Shake Speed:** `400 px/s` – `2500 px/s` (default: `1200 px/s`)
-  - **Shake Reversals:** `2` – `8` shakes (default: `4 shakes`)
-  - **Shrink-Back Delay:** `0.0 s` – `3.0 s` (default: `0.5 s`)
-- **Precision Sliders (`SnapTrackBar`):** Click along a slider track to jump to clean step boundaries, drag smoothly for continuous adjustment, or use the `Left` / `Right` keyboard arrows for `1`-unit precision.
-- **Built-in Hover Tooltips:** Hover over any slider, readout, or button in Settings for an instant explanation of how it works.
-- **System Tray Controls:** Live Active (green play badge) and Paused (red pause badge) tray icon with double-click to open Settings and right-click options for **Pause/Resume**, **Open Settings**, **Start at Startup**, and **Quit**.
-- **Portable & Dependency-Free:** Runs directly on Windows 10/11 using the built-in .NET Framework 4.x—no installer or extra runtime required. Settings persist automatically in `%APPDATA%\ShakeCursor\settings.ini`.
-
----
-
-## Quick Start (Download & Run)
-
-1. Go to the **[Releases](https://github.com/Aneek1234/ShakeCursor/releases)** page and download **`ShakeCursor.exe`** from the latest release.
-2. Double-click **`ShakeCursor.exe`**.
-   > **Note on Windows SmartScreen:** Because `ShakeCursor.exe` is an independent open-source binary without a commercial code-signing certificate, Windows Defender SmartScreen may show a *"Windows protected your PC"* prompt on first launch. Click **More info → Run anyway** to start the app.
-3. On first launch, choose **Yes** if you want ShakeCursor to copy itself into your Windows **Startup** folder and open Settings automatically, or **No** to run it portably from the current folder.
-4. Double-click the **ShakeCursor** icon in your system tray anytime to open **Settings**, or right-click it to pause, toggle Startup, or quit.
+- **Single-File & Lightweight:** Compiled binary is ~32.5 KB with no external DLLs, installers, or background runtimes required.
+- **Scales All Standard Cursor States:** Enlarges arrow, text I-beam, hand pointer, resize arrows, crosshair, busy/working cursors, and more.
+- **Customizable Settings UI:** Open from the system tray (double-click icon or right-click → **Open Settings**) with hover tooltips on every control:
+  - **Enlarged Cursor Size** (`32 px` – `128 px`, default `96 px`)
+  - **Minimum Shake Distance** (`30 px` – `800 px`, default `80 px`)
+  - **Minimum Shake Speed** (`400 px/s` – `2500 px/s`, default `1200 px/s`)
+  - **Shake Reversals** (`2` – `8` shakes, default `4`)
+  - **Shake Detection Window** (`0.10 s` – `1.50 s`, default `0.55 s`) — widen for `6`–`8` shakes or tighten to prevent false triggers
+  - **Shrink-Back Delay** (`0.0 s` – `3.0 s`, default `0.5 s`)
+- **Smart 8-Shake Prompt:** When setting **Shake Reversals** to `8` while the detection window is under `1.00 s`, a once-per-session prompt offers to switch the window to the recommended `1.10 s`.
+- **Fixed `Test Size` Preview:** Clicking **Test Size** holds the enlarged cursor for a dedicated `1.5 s` preview, independent of your **Shrink-Back Delay**.
+- **SnapTrackBar Controls:** Click along any slider track to jump in clean increments, drag smoothly, or use Left/Right arrow keys for fine adjustment.
+- **Live System Tray Controls:** Active (green play) / Paused (red pause) status badge icon with **Pause Shake Detection**, **Open Settings**, **Start at Startup**, and **Quit**.
+- **Automatic Memory Cleanup:** Disposes UI resources and trims the working set when returning to idle or closing the Settings window.
+- **Portable Config Persistence:** Saves preferences automatically to `%APPDATA%\ShakeCursor\settings.ini`.
 
 ---
 
 ## Build from Source
 
-ShakeCursor is written in a single C# source file (`ShakeCursor.cs`) and compiles directly with the built-in Windows .NET Framework C# compiler (`csc.exe`)—no Visual Studio or NuGet packages needed:
+No Visual Studio or extra SDK is needed — Windows includes the C# 5 compiler (`csc.exe`) with `.NET Framework 4.x`:
 
-```cmd
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:ShakeCursor.exe ShakeCursor.cs
+1. Download `ShakeCursor.cs` from this repository.
+2. Open **Command Prompt (`cmd`)** in the folder containing `ShakeCursor.cs`.
+3. Run:
+   ```cmd
+   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:ShakeCursor.exe ShakeCursor.cs
