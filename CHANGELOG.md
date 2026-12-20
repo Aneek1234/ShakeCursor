@@ -1,4 +1,4 @@
-### `README.md`
+### `CHANGELOG.md`
 
 ```markdown
 # ShakeCursor
