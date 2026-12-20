@@ -1,18 +1,18 @@
-### `CHANGELOG.md`
-
-```markdown
 # Changelog
 
 All notable changes to **ShakeCursor** are documented in this file.
 
-## [1.2.0]
+## [1.2.0] - 2026-12-21
 
 ### Added
-- **Theme selector (`System` / `Light` / `Dark`):** Added a Theme dropdown in Settings to follow Windows light/dark mode automatically or lock ShakeCursor to Light or Dark. Persisted via `ThemeMode` in the config file.
-- **Live theme sync:** Settings now listens for `SystemEvents.UserPreferenceChanged` and updates the UI (including title bar, controls, and buttons) immediately without restarting when set to `System` or when changing the dropdown.
+- **Theme Selector (`System` / `Light` / `Dark`):** Added a Theme dropdown in Settings to follow Windows light/dark mode automatically or lock ShakeCursor to Light or Dark. Persisted via `ThemeMode` in `%APPDATA%\ShakeCursor\settings.ini`.
+- **Live Theme Sync:** Settings listens for `SystemEvents.UserPreferenceChanged` and updates the UI (title bar, controls, and buttons) immediately without restarting when set to `System` or when changing the dropdown.
+- **GitHub Update Checker:** Added an optional startup auto-update check (`AutoCheckUpdates`) and a manual **Check Now** button in Settings to check GitHub Releases for newer versions.
+- **About Dialog:** Added `AboutForm` accessible from Settings and the system tray menu with version info, credits, and a clickable repository link.
+- **Crash-Safe Cursor Recovery:** Persists a `CursorsModified` flag in `settings.ini` so default Windows cursors are automatically restored on next launch if the app exits unexpectedly while enlarged.
 
 ### Fixed
-- **About dialog title bar theme:** `AboutForm` now uses the resolved theme mode instead of always querying the OS dark mode state.
+- **About Dialog Title Bar Theme:** `AboutForm` now uses the resolved theme mode instead of always querying the OS dark mode state.
 
 ---
 
@@ -51,5 +51,3 @@ All notable changes to **ShakeCursor** are documented in this file.
 ### Added
 - Initial zero-dependency single-file C# 5 (`.NET Framework 4.x`) Shake-to-Locate utility.
 - Low-level mouse hook (`WH_MOUSE_LL`) and smooth cursor enlargement across standard Windows cursor states using `SetSystemCursor`.
-
-```
