@@ -5,8 +5,10 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -15,11 +17,226 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Lightweight macOS-style Shake-to-Locate cursor utility for Windows")]
 [assembly: AssemblyProduct("ShakeCursor")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Aneek")]
-[assembly: AssemblyVersion("1.1.1.0")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace ShakeCursor
 {
+    public static class AppInfo
+    {
+        public const string Version = "1.2.0";
+        public const string RepoUrl = "https://github.com/Aneek1234/ShakeCursor";
+        public const string LatestReleaseApiUrl = "https://api.github.com/repos/Aneek1234/ShakeCursor/releases/latest";
+        public const string ReleasesPageUrl = "https://github.com/Aneek1234/ShakeCursor/releases/latest";
+    }
+
+    public static class ThemeHelper
+    {
+        private const string PersonalizeKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+        private const int DWMWA_USE_IMMUTABLE_DARK_MODE = 20;
+        private const int DWMWA_USE_IMMUTABLE_DARK_MODE_BEFORE_20H1 = 19;
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        public static bool ResolveDarkMode(string themeMode)
+        {
+            if (themeMode == "Dark") return true;
+            if (themeMode == "Light") return false;
+            return IsDarkMode();
+        }
+
+        public static bool IsDarkMode()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(PersonalizeKeyPath))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("AppsUseLightTheme");
+                        if (val != null)
+                        {
+                            return Convert.ToInt32(val) == 0;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static void ApplyTitleBarTheme(IntPtr handle, bool dark)
+        {
+            try
+            {
+                int useDark = dark ? 1 : 0;
+                if (DwmSetWindowAttribute(handle, DWMWA_USE_IMMUTABLE_DARK_MODE, ref useDark, sizeof(int)) != 0)
+                {
+                    DwmSetWindowAttribute(handle, DWMWA_USE_IMMUTABLE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
+                }
+            }
+            catch { }
+        }
+
+        public static Color GetBackColor(bool dark)
+        {
+            return dark ? Color.FromArgb(32, 32, 32) : Color.FromArgb(248, 249, 250);
+        }
+
+        public static Color GetTextColor(bool dark)
+        {
+            return dark ? Color.FromArgb(240, 240, 240) : Color.FromArgb(30, 34, 38);
+        }
+
+        public static Color GetSubTextColor(bool dark)
+        {
+            return dark ? Color.FromArgb(170, 176, 184) : Color.FromArgb(95, 102, 110);
+        }
+
+        public static Color GetAccentColor(bool dark)
+        {
+            return dark ? Color.FromArgb(96, 175, 255) : Color.FromArgb(0, 103, 192);
+        }
+
+        public static Color GetDividerColor(bool dark)
+        {
+            return dark ? Color.FromArgb(62, 62, 66) : Color.FromArgb(220, 224, 228);
+        }
+
+        public static Color GetButtonBackColor(bool dark)
+        {
+            return dark ? Color.FromArgb(48, 48, 52) : Color.FromArgb(255, 255, 255);
+        }
+
+        public static Color GetButtonBorderColor(bool dark)
+        {
+            return dark ? Color.FromArgb(80, 80, 86) : Color.FromArgb(204, 208, 212);
+        }
+
+        public static void StyleButton(Button btn, bool dark, bool isAccent)
+        {
+            if (isAccent)
+            {
+                btn.BackColor = Color.FromArgb(0, 103, 192);
+                btn.ForeColor = Color.White;
+                btn.FlatStyle = FlatStyle.Flat;
+                btn.FlatAppearance.BorderSize = 0;
+                return;
+            }
+
+            if (dark)
+            {
+                btn.BackColor = GetButtonBackColor(true);
+                btn.ForeColor = GetTextColor(true);
+                btn.FlatStyle = FlatStyle.Flat;
+                btn.FlatAppearance.BorderSize = 1;
+                btn.FlatAppearance.BorderColor = GetButtonBorderColor(true);
+            }
+            else
+            {
+                btn.BackColor = SystemColors.Control;
+                btn.ForeColor = GetTextColor(false);
+                btn.FlatStyle = FlatStyle.Standard;
+                btn.UseVisualStyleBackColor = true;
+            }
+        }
+    }
+
+    public static class UpdateChecker
+    {
+        public class UpdateResult
+        {
+            public bool Success;
+            public bool UpdateAvailable;
+            public string LatestVersion;
+            public string ReleaseUrl;
+            public string ErrorMessage;
+        }
+
+        public static void CheckAsync(Action<UpdateResult> callback)
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateResult res = Check();
+                if (callback != null)
+                {
+                    callback(res);
+                }
+            });
+        }
+
+        public static UpdateResult Check()
+        {
+            UpdateResult res = new UpdateResult();
+            res.ReleaseUrl = AppInfo.ReleasesPageUrl;
+            try
+            {
+                // TLS 1.2 (3072) is required by GitHub API on .NET 4.x
+                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(AppInfo.LatestReleaseApiUrl);
+                req.Method = "GET";
+                req.UserAgent = "ShakeCursor/" + AppInfo.Version;
+                req.Accept = "application/vnd.github+json";
+                req.Timeout = 6000;
+                req.ReadWriteTimeout = 6000;
+
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream stream = resp.GetResponseStream())
+                using (StreamReader reader = new StreamReader(stream))
+                {
+                    string json = reader.ReadToEnd();
+                    Match tagMatch = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+                    Match urlMatch = Regex.Match(json, "\"html_url\"\\s*:\\s*\"([^\"]+)\"");
+
+                    if (tagMatch.Success)
+                    {
+                        string rawTag = tagMatch.Groups[1].Value.Trim();
+                        string cleanTag = rawTag.TrimStart('v', 'V');
+                        res.LatestVersion = cleanTag;
+
+                        if (urlMatch.Success)
+                        {
+                            res.ReleaseUrl = urlMatch.Groups[1].Value;
+                        }
+
+                        Version currentVer;
+                        Version latestVer;
+                        if (TryParseVersion(AppInfo.Version, out currentVer) &&
+                            TryParseVersion(cleanTag, out latestVer))
+                        {
+                            res.UpdateAvailable = latestVer > currentVer;
+                            res.Success = true;
+                        }
+                        else
+                        {
+                            res.ErrorMessage = "Could not parse version tag: " + rawTag;
+                        }
+                    }
+                    else
+                    {
+                        res.ErrorMessage = "Could not find release tag in GitHub response.";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                res.ErrorMessage = ex.Message;
+            }
+            return res;
+        }
+
+        private static bool TryParseVersion(string text, out Version version)
+        {
+            version = null;
+            if (string.IsNullOrEmpty(text)) return false;
+            Match m = Regex.Match(text, @"^\d+(\.\d+){1,3}");
+            if (!m.Success) return false;
+            return Version.TryParse(m.Value, out version);
+        }
+    }
+
     public class AppConfig
     {
         public int DefaultSize = 32;
@@ -29,6 +246,9 @@ namespace ShakeCursor
         public int ShakeThreshold = 4;
         public int TimeWindowMs = 550;      // 100 - 1500 ms (0.10 s - 1.50 s)
         public int ResetDelayMs = 500;
+        public bool AutoCheckUpdates = true;
+        public bool CursorsModified = false;
+        public string ThemeMode = "System";
 
         public const int AnimSteps = 10;
         public const int FrameDelayMs = 15;
@@ -133,6 +353,8 @@ namespace ShakeCursor
             ShakeThreshold = 4;
             TimeWindowMs = 550;
             ResetDelayMs = 500;
+            AutoCheckUpdates = true;
+            ThemeMode = "System";
         }
 
         public void Save()
@@ -149,7 +371,10 @@ namespace ShakeCursor
                     "MinVelocityPxPerSec=" + MinVelocityPxPerSec,
                     "ShakeThreshold=" + ShakeThreshold,
                     "TimeWindowMs=" + TimeWindowMs,
-                    "ResetDelayMs=" + ResetDelayMs
+                    "ResetDelayMs=" + ResetDelayMs,
+                    "AutoCheckUpdates=" + (AutoCheckUpdates ? "1" : "0"),
+                    "CursorsModified=" + (CursorsModified ? "1" : "0"),
+                    "ThemeMode=" + ThemeMode
                 };
                 File.WriteAllLines(ConfigPath, lines);
             }
@@ -170,6 +395,13 @@ namespace ShakeCursor
                     string key = line.Substring(0, eq).Trim();
                     string val = line.Substring(eq + 1).Trim();
 
+                    if (key == "ThemeMode")
+                    {
+                        if (val == "System" || val == "Light" || val == "Dark")
+                            ThemeMode = val;
+                        continue;
+                    }
+
                     int parsed;
                     if (!int.TryParse(val, out parsed)) continue;
 
@@ -179,6 +411,8 @@ namespace ShakeCursor
                     else if (key == "ShakeThreshold") ShakeThreshold = Clamp(parsed, 2, 8);
                     else if (key == "TimeWindowMs") TimeWindowMs = Clamp(parsed, 100, 1500);
                     else if (key == "ResetDelayMs") ResetDelayMs = Clamp(parsed, 0, 3000);
+                    else if (key == "AutoCheckUpdates") AutoCheckUpdates = parsed != 0;
+                    else if (key == "CursorsModified") CursorsModified = parsed != 0;
                 }
             }
             catch { }
@@ -189,6 +423,82 @@ namespace ShakeCursor
             if (v < min) return min;
             if (v > max) return max;
             return v;
+        }
+    }
+
+    public class AboutForm : Form
+    {
+        private bool _darkMode;
+
+        public AboutForm(bool dark)
+        {
+            _darkMode = dark;
+            Text = "About ShakeCursor";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(370, 210);
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            BackColor = ThemeHelper.GetBackColor(dark);
+            ForeColor = ThemeHelper.GetTextColor(dark);
+
+            Label lblTitle = new Label();
+            lblTitle.Text = "ShakeCursor";
+            lblTitle.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
+            lblTitle.ForeColor = ThemeHelper.GetTextColor(dark);
+            lblTitle.Location = new Point(20, 18);
+            lblTitle.Size = new Size(330, 28);
+            Controls.Add(lblTitle);
+
+            Label lblVersion = new Label();
+            lblVersion.Text = "Version " + AppInfo.Version + "  •  Single-file C# (.NET Framework 4.x)";
+            lblVersion.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            lblVersion.ForeColor = ThemeHelper.GetSubTextColor(dark);
+            lblVersion.Location = new Point(20, 48);
+            lblVersion.Size = new Size(330, 20);
+            Controls.Add(lblVersion);
+
+            Panel divider = new Panel();
+            divider.BackColor = ThemeHelper.GetDividerColor(dark);
+            divider.Location = new Point(20, 76);
+            divider.Size = new Size(330, 1);
+            Controls.Add(divider);
+
+            Label lblCredits = new Label();
+            lblCredits.Text = "Idea & Design: Aneek (Aneek1234)\nCoded with Gemini";
+            lblCredits.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            lblCredits.ForeColor = ThemeHelper.GetTextColor(dark);
+            lblCredits.Location = new Point(20, 90);
+            lblCredits.Size = new Size(330, 40);
+            Controls.Add(lblCredits);
+
+            LinkLabel lnkRepo = new LinkLabel();
+            lnkRepo.Text = AppInfo.RepoUrl;
+            lnkRepo.Location = new Point(20, 134);
+            lnkRepo.Size = new Size(330, 20);
+            lnkRepo.LinkColor = ThemeHelper.GetAccentColor(dark);
+            lnkRepo.ActiveLinkColor = ThemeHelper.GetAccentColor(dark);
+            lnkRepo.VisitedLinkColor = ThemeHelper.GetAccentColor(dark);
+            lnkRepo.LinkClicked += delegate
+            {
+                try { Process.Start(AppInfo.RepoUrl); } catch { }
+            };
+            Controls.Add(lnkRepo);
+
+            Button btnClose = new Button();
+            btnClose.Text = "Close";
+            btnClose.Size = new Size(88, 30);
+            btnClose.Location = new Point(262, 166);
+            ThemeHelper.StyleButton(btnClose, dark, true);
+            btnClose.Click += delegate { Close(); };
+            Controls.Add(btnClose);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ThemeHelper.ApplyTitleBarTheme(Handle, _darkMode);
         }
     }
 
@@ -272,9 +582,11 @@ namespace ShakeCursor
         private AppConfig _config;
         private Action _onPreview;
         private Action _onTogglePause;
+        private Action _onAbout;
         private Func<bool> _isPausedGetter;
 
         private ToolTip _toolTip;
+        private bool _darkMode;
 
         private SnapTrackBar _trkSize;
         private Label _valSize;
@@ -294,26 +606,42 @@ namespace ShakeCursor
         private SnapTrackBar _trkDelay;
         private Label _valDelay;
 
+        private CheckBox _chkAutoUpdate;
+        private Button _btnCheckUpdate;
+        private Button _btnAbout;
         private Button _btnPause;
+        private ComboBox _cmbTheme;
+        private Panel _divider;
+        private Button _btnReset;
+        private Button _btnPreview;
+        private Button _btnHide;
+        private List<Label> _titleLabels = new List<Label>();
+        private List<Label> _valueLabels = new List<Label>();
+        private List<Label> _descLabels = new List<Label>();
+        private List<SnapTrackBar> _trackers = new List<SnapTrackBar>();
         private bool _isSyncing = false;
 
         // Once per app/Windows session prompt flag
         private static bool _hasShownEightShakePrompt = false;
 
-        public SettingsForm(AppConfig config, Action onPreview, Action onTogglePause, Func<bool> isPausedGetter)
+        public SettingsForm(AppConfig config, Action onPreview, Action onTogglePause, Func<bool> isPausedGetter, Action onAbout)
         {
             _config = config;
             _onPreview = onPreview;
             _onTogglePause = onTogglePause;
             _isPausedGetter = isPausedGetter;
+            _onAbout = onAbout;
 
-            Text = "ShakeCursor v1.1.1 - Settings";
+            _darkMode = ThemeHelper.ResolveDarkMode(_config.ThemeMode);
+
+            Text = "ShakeCursor v" + AppInfo.Version + " - Settings";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(460, 582);
+            ClientSize = new Size(460, 656);
             Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-            BackColor = Color.FromArgb(248, 249, 250);
+            BackColor = ThemeHelper.GetBackColor(_darkMode);
+            ForeColor = ThemeHelper.GetTextColor(_darkMode);
 
             _toolTip = new ToolTip();
             _toolTip.InitialDelay = 350;
@@ -377,49 +705,105 @@ namespace ShakeCursor
                 0, 3000, 250, y,
                 out _trkDelay, out _valDelay);
 
-            Panel divider = new Panel();
-            divider.BackColor = Color.FromArgb(220, 224, 228);
-            divider.Location = new Point(16, y + 4);
-            divider.Size = new Size(428, 1);
-            Controls.Add(divider);
+            _divider = new Panel();
+            _divider.BackColor = ThemeHelper.GetDividerColor(_darkMode);
+            _divider.Location = new Point(16, y + 4);
+            _divider.Size = new Size(428, 1);
+            Controls.Add(_divider);
 
-            int btnY = y + 18;
+            int optY = y + 14;
 
-            Button btnReset = new Button();
-            btnReset.Text = "Reset Defaults";
-            btnReset.Location = new Point(16, btnY);
-            btnReset.Size = new Size(98, 32);
-            btnReset.Click += new EventHandler(OnResetClick);
-            Controls.Add(btnReset);
-            _toolTip.SetToolTip(btnReset, "Restore all six sliders to their recommended default values (96 px, 80 px, 1200 px/s, 4 shakes, 0.55 s, 0.5 s).");
+            _chkAutoUpdate = new CheckBox();
+            _chkAutoUpdate.Text = "Auto-check for updates on startup";
+            _chkAutoUpdate.Location = new Point(18, optY + 4);
+            _chkAutoUpdate.Size = new Size(245, 22);
+            _chkAutoUpdate.ForeColor = ThemeHelper.GetTextColor(_darkMode);
+            _chkAutoUpdate.BackColor = ThemeHelper.GetBackColor(_darkMode);
+            _chkAutoUpdate.CheckedChanged += new EventHandler(OnAutoUpdateToggled);
+            Controls.Add(_chkAutoUpdate);
+            _toolTip.SetToolTip(_chkAutoUpdate, "When enabled, ShakeCursor checks GitHub Releases for newer versions on launch. Turn off to stay completely offline.");
 
-            Button btnPreview = new Button();
-            btnPreview.Text = "Test Size";
-            btnPreview.Location = new Point(120, btnY);
-            btnPreview.Size = new Size(82, 32);
-            btnPreview.Click += new EventHandler(OnPreviewClick);
-            Controls.Add(btnPreview);
-            _toolTip.SetToolTip(btnPreview, "Preview your chosen Enlarged Cursor Size for a fixed 1.5 seconds (independent of Shrink-Back Delay).");
+            _btnCheckUpdate = new Button();
+            _btnCheckUpdate.Text = "Check Now";
+            _btnCheckUpdate.Location = new Point(272, optY);
+            _btnCheckUpdate.Size = new Size(92, 28);
+            ThemeHelper.StyleButton(_btnCheckUpdate, _darkMode, false);
+            _btnCheckUpdate.Click += new EventHandler(OnCheckUpdateClick);
+            Controls.Add(_btnCheckUpdate);
+            _toolTip.SetToolTip(_btnCheckUpdate, "Check GitHub for a newer release right now.");
+
+            _btnAbout = new Button();
+            _btnAbout.Text = "About";
+            _btnAbout.Location = new Point(372, optY);
+            _btnAbout.Size = new Size(72, 28);
+            ThemeHelper.StyleButton(_btnAbout, _darkMode, false);
+            _btnAbout.Click += new EventHandler(OnAboutClick);
+            Controls.Add(_btnAbout);
+            _toolTip.SetToolTip(_btnAbout, "View version info, GitHub link, and credits.");
+
+            Label lblTheme = new Label();
+            lblTheme.Text = "Theme:";
+            lblTheme.Location = new Point(18, optY + 34);
+            lblTheme.Size = new Size(52, 20);
+            Controls.Add(lblTheme);
+            _titleLabels.Add(lblTheme);
+
+            _cmbTheme = new ComboBox();
+            _cmbTheme.DropDownStyle = ComboBoxStyle.DropDownList;
+            _cmbTheme.Items.AddRange(new object[] { "System", "Light", "Dark" });
+            _cmbTheme.Location = new Point(74, optY + 31);
+            _cmbTheme.Size = new Size(108, 24);
+            _cmbTheme.BackColor = _darkMode ? Color.FromArgb(48, 48, 52) : Color.White;
+            _cmbTheme.ForeColor = ThemeHelper.GetTextColor(_darkMode);
+            _cmbTheme.SelectedIndexChanged += new EventHandler(OnThemeChanged);
+            Controls.Add(_cmbTheme);
+            _toolTip.SetToolTip(_cmbTheme, "Follow Windows light/dark mode automatically, or lock ShakeCursor to Light or Dark.");
+
+            int btnY = optY + 68;
+
+            _btnReset = new Button();
+            _btnReset.Text = "Reset Defaults";
+            _btnReset.Location = new Point(16, btnY);
+            _btnReset.Size = new Size(98, 32);
+            ThemeHelper.StyleButton(_btnReset, _darkMode, false);
+            _btnReset.Click += new EventHandler(OnResetClick);
+            Controls.Add(_btnReset);
+            _toolTip.SetToolTip(_btnReset, "Restore all six sliders to their recommended default values (96 px, 80 px, 1200 px/s, 4 shakes, 0.55 s, 0.5 s).");
+
+            _btnPreview = new Button();
+            _btnPreview.Text = "Test Size";
+            _btnPreview.Location = new Point(120, btnY);
+            _btnPreview.Size = new Size(82, 32);
+            ThemeHelper.StyleButton(_btnPreview, _darkMode, false);
+            _btnPreview.Click += new EventHandler(OnPreviewClick);
+            Controls.Add(_btnPreview);
+            _toolTip.SetToolTip(_btnPreview, "Preview your chosen Enlarged Cursor Size for a fixed 1.5 seconds (independent of Shrink-Back Delay).");
 
             _btnPause = new Button();
             _btnPause.Location = new Point(208, btnY);
             _btnPause.Size = new Size(92, 32);
+            ThemeHelper.StyleButton(_btnPause, _darkMode, false);
             _btnPause.Click += new EventHandler(OnPauseClick);
             Controls.Add(_btnPause);
 
-            Button btnHide = new Button();
-            btnHide.Text = "Hide to Tray";
-            btnHide.Location = new Point(308, btnY);
-            btnHide.Size = new Size(136, 32);
-            btnHide.BackColor = Color.FromArgb(0, 103, 192);
-            btnHide.ForeColor = Color.White;
-            btnHide.FlatStyle = FlatStyle.Flat;
-            btnHide.Click += new EventHandler(OnHideClick);
-            Controls.Add(btnHide);
-            _toolTip.SetToolTip(btnHide, "Close this settings window while keeping ShakeCursor active in the system tray (clicking X exits the app completely).");
+            _btnHide = new Button();
+            _btnHide.Text = "Hide to Tray";
+            _btnHide.Location = new Point(308, btnY);
+            _btnHide.Size = new Size(136, 32);
+            ThemeHelper.StyleButton(_btnHide, _darkMode, true);
+            _btnHide.Click += new EventHandler(OnHideClick);
+            Controls.Add(_btnHide);
+            _toolTip.SetToolTip(_btnHide, "Close this settings window while keeping ShakeCursor active in the system tray (clicking X exits the app completely).");
 
             SyncFromConfig();
             RefreshPauseState();
+            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ThemeHelper.ApplyTitleBarTheme(Handle, _darkMode);
         }
 
         public void RefreshPauseState()
@@ -427,7 +811,9 @@ namespace ShakeCursor
             if (_btnPause == null || _isPausedGetter == null) return;
             bool paused = _isPausedGetter();
             _btnPause.Text = paused ? "Resume" : "Pause";
-            _btnPause.ForeColor = paused ? Color.FromArgb(180, 40, 40) : Color.FromArgb(30, 34, 38);
+            _btnPause.ForeColor = paused
+                ? (_darkMode ? Color.FromArgb(255, 110, 100) : Color.FromArgb(180, 40, 40))
+                : ThemeHelper.GetTextColor(_darkMode);
             if (_toolTip != null)
             {
                 _toolTip.SetToolTip(_btnPause, paused
@@ -441,14 +827,14 @@ namespace ShakeCursor
             Label lblTitle = new Label();
             lblTitle.Text = title;
             lblTitle.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            lblTitle.ForeColor = Color.FromArgb(30, 34, 38);
+            lblTitle.ForeColor = ThemeHelper.GetTextColor(_darkMode);
             lblTitle.Location = new Point(18, topY);
             lblTitle.Size = new Size(280, 20);
             Controls.Add(lblTitle);
 
             valueLabel = new Label();
             valueLabel.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            valueLabel.ForeColor = Color.FromArgb(0, 103, 192);
+            valueLabel.ForeColor = ThemeHelper.GetAccentColor(_darkMode);
             valueLabel.TextAlign = ContentAlignment.MiddleRight;
             valueLabel.Location = new Point(310, topY);
             valueLabel.Size = new Size(132, 20);
@@ -461,6 +847,7 @@ namespace ShakeCursor
             tracker.SnapStep = tickFreq;
             tracker.SmallChange = 1;
             tracker.LargeChange = tickFreq;
+            tracker.BackColor = ThemeHelper.GetBackColor(_darkMode);
             tracker.Location = new Point(14, topY + 21);
             tracker.Size = new Size(432, 32);
             tracker.ValueChanged += new EventHandler(OnSliderChanged);
@@ -469,7 +856,7 @@ namespace ShakeCursor
             Label lblDesc = new Label();
             lblDesc.Text = description;
             lblDesc.Font = new Font("Segoe UI", 8.2F, FontStyle.Regular);
-            lblDesc.ForeColor = Color.FromArgb(95, 102, 110);
+            lblDesc.ForeColor = ThemeHelper.GetSubTextColor(_darkMode);
             lblDesc.Location = new Point(18, topY + 53);
             lblDesc.Size = new Size(424, 18);
             Controls.Add(lblDesc);
@@ -478,6 +865,11 @@ namespace ShakeCursor
             _toolTip.SetToolTip(valueLabel, tooltipText);
             _toolTip.SetToolTip(tracker, tooltipText);
             _toolTip.SetToolTip(lblDesc, tooltipText);
+
+            _titleLabels.Add(lblTitle);
+            _valueLabels.Add(valueLabel);
+            _descLabels.Add(lblDesc);
+            _trackers.Add(tracker);
 
             return topY + 82;
         }
@@ -491,6 +883,8 @@ namespace ShakeCursor
             _trkReversals.Value = _config.ShakeThreshold;
             _trkWindow.Value = _config.TimeWindowMs;
             _trkDelay.Value = _config.ResetDelayMs;
+            _chkAutoUpdate.Checked = _config.AutoCheckUpdates;
+            _cmbTheme.SelectedItem = _config.ThemeMode;
             UpdateLabels();
             _isSyncing = false;
         }
@@ -543,6 +937,124 @@ namespace ShakeCursor
             }
         }
 
+        private void OnThemeChanged(object sender, EventArgs e)
+        {
+            if (_isSyncing || _cmbTheme.SelectedItem == null) return;
+            _config.ThemeMode = _cmbTheme.SelectedItem.ToString();
+            _config.Save();
+            ApplyTheme();
+        }
+
+        private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category != UserPreferenceCategory.General || _config.ThemeMode != "System") return;
+            if (IsDisposed || !IsHandleCreated) return;
+            try
+            {
+                BeginInvoke((MethodInvoker)ApplyTheme);
+            }
+            catch { }
+        }
+
+        public void ApplyTheme()
+        {
+            _darkMode = ThemeHelper.ResolveDarkMode(_config.ThemeMode);
+            Color bg = ThemeHelper.GetBackColor(_darkMode);
+            Color fg = ThemeHelper.GetTextColor(_darkMode);
+            Color sub = ThemeHelper.GetSubTextColor(_darkMode);
+            Color acc = ThemeHelper.GetAccentColor(_darkMode);
+
+            BackColor = bg;
+            ForeColor = fg;
+            ThemeHelper.ApplyTitleBarTheme(Handle, _darkMode);
+
+            if (_divider != null) _divider.BackColor = ThemeHelper.GetDividerColor(_darkMode);
+
+            foreach (Label l in _titleLabels) l.ForeColor = fg;
+            foreach (Label l in _valueLabels) l.ForeColor = acc;
+            foreach (Label l in _descLabels) l.ForeColor = sub;
+            foreach (SnapTrackBar t in _trackers) t.BackColor = bg;
+
+            _chkAutoUpdate.ForeColor = fg;
+            _chkAutoUpdate.BackColor = bg;
+            _cmbTheme.BackColor = _darkMode ? Color.FromArgb(48, 48, 52) : Color.White;
+            _cmbTheme.ForeColor = fg;
+
+            ThemeHelper.StyleButton(_btnCheckUpdate, _darkMode, false);
+            ThemeHelper.StyleButton(_btnAbout, _darkMode, false);
+            ThemeHelper.StyleButton(_btnReset, _darkMode, false);
+            ThemeHelper.StyleButton(_btnPreview, _darkMode, false);
+            ThemeHelper.StyleButton(_btnPause, _darkMode, false);
+            ThemeHelper.StyleButton(_btnHide, _darkMode, true);
+            RefreshPauseState();
+        }
+
+        private void OnAutoUpdateToggled(object sender, EventArgs e)
+        {
+            if (_isSyncing) return;
+            _config.AutoCheckUpdates = _chkAutoUpdate.Checked;
+            _config.Save();
+        }
+
+        private void OnCheckUpdateClick(object sender, EventArgs e)
+        {
+            _btnCheckUpdate.Enabled = false;
+            _btnCheckUpdate.Text = "Checking...";
+
+            UpdateChecker.CheckAsync(delegate(UpdateChecker.UpdateResult res)
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _btnCheckUpdate.Enabled = true;
+                        _btnCheckUpdate.Text = "Check Now";
+
+                        if (!res.Success)
+                        {
+                            MessageBox.Show(
+                                this,
+                                "Could not check for updates:\n" + res.ErrorMessage,
+                                "ShakeCursor Update Check",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Warning);
+                        }
+                        else if (res.UpdateAvailable)
+                        {
+                            DialogResult open = MessageBox.Show(
+                                this,
+                                "A new version of ShakeCursor (v" + res.LatestVersion + ") is available!\n" +
+                                "You are currently running v" + AppInfo.Version + ".\n\n" +
+                                "Open the GitHub release page?",
+                                "ShakeCursor Update Available",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Information);
+                            if (open == DialogResult.Yes)
+                            {
+                                try { Process.Start(res.ReleaseUrl); } catch { }
+                            }
+                        }
+                        else
+                        {
+                            MessageBox.Show(
+                                this,
+                                "You're already up to date (v" + AppInfo.Version + ").",
+                                "ShakeCursor Update Check",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Information);
+                        }
+                    });
+                }
+                catch { }
+            });
+        }
+
+        private void OnAboutClick(object sender, EventArgs e)
+        {
+            if (_onAbout != null) _onAbout();
+        }
+
         private void OnResetClick(object sender, EventArgs e)
         {
             _config.ResetDefaults();
@@ -568,10 +1080,14 @@ namespace ShakeCursor
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && _toolTip != null)
+            if (disposing)
             {
-                _toolTip.Dispose();
-                _toolTip = null;
+                SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+                if (_toolTip != null)
+                {
+                    _toolTip.Dispose();
+                    _toolTip = null;
+                }
             }
             base.Dispose(disposing);
         }
@@ -596,6 +1112,7 @@ namespace ShakeCursor
         private Icon _pausedIcon;
 
         private bool _isPaused = false;
+        private SynchronizationContext _uiSyncContext;
 
         private const int WH_MOUSE_LL = 14;
         private const int WM_MOUSEMOVE = 0x0200;
@@ -648,8 +1165,18 @@ namespace ShakeCursor
 
         public ShakeCursorContext(bool openSettingsOnStart)
         {
+            _uiSyncContext = SynchronizationContext.Current;
             AppConfig.CleanLegacyRegistryRun();
             _config.Load();
+
+            // Crash-safe recovery: if the last run exited while enlarged, restore default cursors
+            if (_config.CursorsModified)
+            {
+                SystemParametersInfoW(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
+                _config.CursorsModified = false;
+                _config.Save();
+            }
+
             _currentSize = _config.DefaultSize;
 
             LoadCursorPaths();
@@ -671,6 +1198,36 @@ namespace ShakeCursor
             {
                 ShowSettings();
             }
+
+            if (_config.AutoCheckUpdates)
+            {
+                CheckUpdatesSilently();
+            }
+        }
+
+        private void CheckUpdatesSilently()
+        {
+            UpdateChecker.CheckAsync(delegate(UpdateChecker.UpdateResult res)
+            {
+                if (!res.Success || !res.UpdateAvailable) return;
+                if (_uiSyncContext != null)
+                {
+                    _uiSyncContext.Post(delegate
+                    {
+                        DialogResult open = MessageBox.Show(
+                            "A new version of ShakeCursor (v" + res.LatestVersion + ") is available!\n" +
+                            "You are currently running v" + AppInfo.Version + ".\n\n" +
+                            "Open the GitHub release page?",
+                            "ShakeCursor Update Available",
+                            MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Information);
+                        if (open == DialogResult.Yes)
+                        {
+                            try { Process.Start(res.ReleaseUrl); } catch { }
+                        }
+                    }, null);
+                }
+            });
         }
 
         private void InitTrayIcon()
@@ -693,6 +1250,10 @@ namespace ShakeCursor
             _menuStartup = new ToolStripMenuItem("Start at Startup");
             _menuStartup.Click += new EventHandler(OnMenuStartupClick);
             _trayMenu.Items.Add(_menuStartup);
+
+            ToolStripMenuItem menuAbout = new ToolStripMenuItem("About ShakeCursor");
+            menuAbout.Click += new EventHandler(OnMenuAboutClick);
+            _trayMenu.Items.Add(menuAbout);
 
             _trayMenu.Items.Add(new ToolStripSeparator());
 
@@ -786,6 +1347,11 @@ namespace ShakeCursor
         private void OnMenuSettingsClick(object sender, EventArgs e)
         {
             ShowSettings();
+        }
+
+        private void OnMenuAboutClick(object sender, EventArgs e)
+        {
+            ShowAbout();
         }
 
         private void OnTrayDoubleClick(object sender, EventArgs e)
@@ -899,13 +1465,39 @@ namespace ShakeCursor
         {
             if (_settingsForm == null || _settingsForm.IsDisposed)
             {
-                _settingsForm = new SettingsForm(_config, TriggerPreview, TogglePause, IsPaused);
+                _settingsForm = new SettingsForm(_config, TriggerPreview, TogglePause, IsPaused, ShowAbout);
                 if (_activeIcon != null) _settingsForm.Icon = _activeIcon;
             }
             _settingsForm.RefreshPauseState();
             _settingsForm.Show();
             _settingsForm.WindowState = FormWindowState.Normal;
             _settingsForm.Activate();
+        }
+
+        private void ShowAbout()
+        {
+            using (AboutForm about = new AboutForm(ThemeHelper.ResolveDarkMode(_config.ThemeMode)))
+            {
+                if (_activeIcon != null) about.Icon = _activeIcon;
+                if (_settingsForm != null && !_settingsForm.IsDisposed && _settingsForm.Visible)
+                {
+                    about.ShowDialog(_settingsForm);
+                }
+                else
+                {
+                    about.StartPosition = FormStartPosition.CenterScreen;
+                    about.ShowDialog();
+                }
+            }
+        }
+
+        private void SetCursorsModifiedFlag(bool modified)
+        {
+            if (_config.CursorsModified != modified)
+            {
+                _config.CursorsModified = modified;
+                _config.Save();
+            }
         }
 
         private void LoadCursorPaths()
@@ -953,6 +1545,7 @@ namespace ShakeCursor
             {
                 SystemParametersInfoW(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
                 _currentSize = _config.DefaultSize;
+                SetCursorsModifiedFlag(false);
                 SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
                 return;
             }
@@ -960,6 +1553,11 @@ namespace ShakeCursor
             if (!_pathsLoaded)
             {
                 LoadCursorPaths();
+            }
+
+            if (!_config.CursorsModified)
+            {
+                SetCursorsModifiedFlag(true);
             }
 
             foreach (KeyValuePair<uint, string> kv in _cursorPaths)
@@ -1157,6 +1755,7 @@ namespace ShakeCursor
                 _hookId = IntPtr.Zero;
             }
             SystemParametersInfoW(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
+            SetCursorsModifiedFlag(false);
             base.Dispose(disposing);
         }
 

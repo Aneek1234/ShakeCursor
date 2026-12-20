@@ -17,10 +17,11 @@ A lightweight, zero-dependency, macOS-style **Shake-to-Locate** cursor utility f
 
 ---
 
-## Features (v1.1.1)
+## Features (v1.2.0)
 
 - **Single-File & Lightweight:** Compiled binary is ~32.5 KB with no external DLLs, installers, or background runtimes required.
 - **Scales All Standard Cursor States:** Enlarges arrow, text I-beam, hand pointer, resize arrows, crosshair, busy/working cursors, and more.
+- **Theme Support:** Choose between `System`, `Light`, and `Dark` modes right from the Settings window. When set to `System`, the UI updates live whenever your Windows theme changes.
 - **Customizable Settings UI:** Open from the system tray (double-click icon or right-click → **Open Settings**) with hover tooltips on every control:
   - **Enlarged Cursor Size** (`32 px` – `128 px`, default `96 px`)
   - **Minimum Shake Distance** (`30 px` – `800 px`, default `80 px`)

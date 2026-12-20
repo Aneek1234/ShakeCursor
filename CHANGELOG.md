@@ -68,7 +68,7 @@ No Visual Studio or extra SDK is needed — Windows includes the C# 5 compiler (
 
 Created by **Aneek** (`Aneek1234`)
 
-Repository: [https://github.com/Aneek1234/ShakeCursor](https://www.google.com/search?q=https://github.com/Aneek1234/ShakeCursor)
+Repository: [https://github.com/Aneek1234/ShakeCursor](https://github.com/Aneek1234/ShakeCursor)
 
 ```
 
@@ -80,6 +80,17 @@ Repository: [https://github.com/Aneek1234/ShakeCursor](https://www.google.com/se
 # Changelog
 
 All notable changes to **ShakeCursor** are documented in this file.
+
+## [1.2.0]
+
+### Added
+- **Theme selector (`System` / `Light` / `Dark`):** Added a Theme dropdown in Settings to follow Windows light/dark mode automatically or lock ShakeCursor to Light or Dark. Persisted via `ThemeMode` in the config file.
+- **Live theme sync:** Settings now listens for `SystemEvents.UserPreferenceChanged` and updates the UI (including title bar, controls, and buttons) immediately without restarting when set to `System` or when changing the dropdown.
+
+### Fixed
+- **About dialog title bar theme:** `AboutForm` now uses the resolved theme mode instead of always querying the OS dark mode state.
+
+---
 
 ## [1.1.1] - 2026-12-19
 
