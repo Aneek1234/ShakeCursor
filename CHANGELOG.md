@@ -2,6 +2,21 @@
 
 All notable changes to **ShakeCursor** are documented in this file.
 
+## [1.2.1] - 2026-12-21
+
+### Added
+- **Auto-Pause in Fullscreen Apps:** Added an `AutoPauseFullscreen` toggle (in both Settings and the system tray menu) using `SHQueryUserNotificationState` so shake detection automatically pauses during fullscreen games, videos, and presentations.
+- **Automatic Startup Self-Update:** Running a newer `ShakeCursor.exe` outside the Startup folder now detects any older copy in `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`, closes the old process, replaces the file, and relaunches the updated version automatically.
+
+### Fixed
+- **Reset Defaults Theme Sync:** Clicking **Reset Defaults** now calls `ApplyTheme()` immediately so the UI switches back to `System` theme without reopening Settings.
+- **Live Theme Sync for `AboutForm`:** `AboutForm` now listens for `SystemEvents.UserPreferenceChanged` and updates live when Windows switches between Light and Dark mode.
+- **Debounced Config Writes:** Slider drags now use a `350 ms` debounce timer (`_saveTimer`) instead of writing `settings.ini` on every pixel move, flushing immediately on hide/close.
+- **Resource Cleanup:** Explicitly disposes `_trayMenu` inside `ShakeCursorContext.Dispose`.
+- **VS Code Warning Guard:** Wrapped `#pragma warning disable CA1416` in `#if NET5_0_OR_GREATER` so VS Code stays quiet while C# 5 `csc.exe` compiles cleanly with zero warnings.
+
+---
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

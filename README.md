@@ -17,14 +17,11 @@ A lightweight, zero-dependency, macOS-style **Shake-to-Locate** cursor utility f
 
 ---
 
-## Features (v1.2.0)
+## Features (v1.2.1)
 
-- **Single-File & Lightweight:** Compiled binary is ~45.5 KB with no external DLLs, installers, or background runtimes required.
+- **Single-File & Lightweight:** Compiled binary is ~48.5 KB (~0.7 MB idle RAM) with no external DLLs, installers, or background runtimes required.
 - **Scales All Standard Cursor States:** Enlarges arrow, text I-beam, hand pointer, resize arrows, crosshair, busy/working cursors, and more.
 - **Theme Support:** Choose between `System`, `Light`, and `Dark` modes right from the Settings window. When set to `System`, the UI updates live whenever your Windows theme changes.
-- **GitHub Update Checker:** Optional startup auto-update check and a manual **Check Now** button in Settings (can be disabled to stay completely offline).
-- **About Dialog:** Accessible from Settings and the tray menu with version info, credits, and repository link.
-- **Crash-Safe Cursor Recovery:** Automatically restores default Windows cursors on next launch if the app exits unexpectedly while enlarged.
 - **Customizable Settings UI:** Open from the system tray (double-click icon or right-click → **Open Settings**) with hover tooltips on every control:
   - **Enlarged Cursor Size** (`32 px` – `128 px`, default `96 px`)
   - **Minimum Shake Distance** (`30 px` – `800 px`, default `80 px`)
@@ -35,7 +32,9 @@ A lightweight, zero-dependency, macOS-style **Shake-to-Locate** cursor utility f
 - **Smart 8-Shake Prompt:** When setting **Shake Reversals** to `8` while the detection window is under `1.00 s`, a once-per-session prompt offers to switch the window to the recommended `1.10 s`.
 - **Fixed `Test Size` Preview:** Clicking **Test Size** holds the enlarged cursor for a dedicated `1.5 s` preview, independent of your **Shrink-Back Delay**.
 - **SnapTrackBar Controls:** Click along any slider track to jump in clean increments, drag smoothly, or use Left/Right arrow keys for fine adjustment.
-- **Live System Tray Controls:** Active (green play) / Paused (red pause) status badge icon with **Pause Shake Detection**, **Open Settings**, **Start at Startup**, **About ShakeCursor**, and **Quit**.
+- **Auto-Pause in Fullscreen Apps:** Toggle in Settings or the tray menu to automatically ignore shakes during fullscreen games, videos, and presentations.
+- **Automatic Startup Self-Update:** Running a newer `ShakeCursor.exe` automatically replaces any older copy installed in your Windows Startup folder and relaunches it.
+- **Live System Tray Controls:** Active (green play) / Paused (red pause) status badge icon with **Pause Shake Detection**, **Auto-Pause in Fullscreen**, **Open Settings**, **Start at Startup**, **About ShakeCursor**, and **Quit**.
 - **Automatic Memory Cleanup:** Disposes UI resources and trims the working set when returning to idle or closing the Settings window.
 - **Portable Config Persistence:** Saves preferences automatically to `%APPDATA%\ShakeCursor\settings.ini`.
 
