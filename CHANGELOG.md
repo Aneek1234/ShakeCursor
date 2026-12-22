@@ -2,6 +2,32 @@
 
 All notable changes to **ShakeCursor** are documented in this file.
 
+## [1.3.0] - 2026-12-22
+
+### Added
+- **Fluent Design Settings UI:** Collapsible left navigation rail with smooth slide animations, Windows 11-style animated pill toggle switches, custom rounded sliders, rounded dropdown menu, and a centered responsive layout.
+- **Pointer Motion Blur (Experimental):** Optional fading afterimage trail fed directly from the low-level mouse hook (`WH_MOUSE_LL`), using a standalone click-through layered overlay window (`BlurOverlayForm`). Defaults: **50%** Trail Opacity, **25 ms** Trail Length, **20 cm/s** Minimum Blur Speed, **20 cm/s** Hide Above Speed, and **Hide the real cursor when moving very fast** enabled.
+- **Master Toggle for Shake-to-Locate:** Added an **Enable Shake-to-Locate** switch at the top of **Shake Detection** (synced with tray Pause/Resume).
+- **Decoupled Tray Controls:** Added **Pause Pointer Motion Blur** alongside **Pause Shake Detection** in the system tray menu.
+- **Context-Aware Reset Defaults:** Resets only Shake Detection on the Shake Detection page, only Pointer Motion Blur on the Pointer Motion Blur page, and all settings on Home / Settings / About.
+- **Inline Update Status:** Check for updates directly on Home and Settings with an inline status indicator (`Up to date` + last-checked timestamp, or clickable `Update available`) without popup dialogs.
+- **Windows Accent Colour Sync:** Active navigation indicator and UI accents now follow your Windows accent colour automatically.
+- **Bright Orange "Experimental" Badge:** Highlighted the **Pointer Motion Blur** page header with an orange pill badge.
+
+### Changed
+- Renamed the **System** navigation tab and page to **Settings**.
+- **Shake Reversals** slider mouse-wheel increment changed from `3` steps to **`1` step** per scroll tick.
+- Deferred the 8-shake recommended window prompt via `BeginInvoke` and cleared slider drag capture on `MouseCaptureChanged`/`LostFocus` to prevent the slider from sticking on hover.
+- Updated `MotionBlurEngine` to pump messages on an STA thread (`BlurOverlayForm`), bind `_memDc` to the screen DC, and call `GdiFlush()` before `UpdateLayeredWindow` to fix the opaque black box rendering bug.
+
+### Known Issues (Targeted for v1.3.5)
+- **Start menu z-order:** With Pointer Motion Blur enabled, the overlay sits behind Windows 11 shell surfaces (Start, Search, Notification Center) and can briefly hide the cursor when moving into them.
+- **Enlarged cursor + Motion Blur desync:** Moving while enlarged may show a small-cursor trail and briefly flash a big-cursor trail (~1 s) during shrink-back depending on the hovered cursor state (e.g., Arrow vs. I-Beam).
+- **Big cursor restore after fast flick:** Restoring from blanking calls `SPI_SETCURSORS`, which resets the cursor to `32 px` instead of restoring the active enlarged size.
+- **High RAM with Pointer Motion Blur:** Memory usage rises to ~13–15 MB while Pointer Motion Blur is active.
+- **UI polish:** Right-side scrollbar uses the default white theme, Dark mode surface tint is slightly heavy, and the Light mode sidebar needs slightly darker contrast.
+- **Footer Pause/Resume button:** Currently only pauses Shake Detection.
+
 ## [1.2.1] - 2026-12-21
 
 ### Added
