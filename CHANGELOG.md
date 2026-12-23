@@ -2,6 +2,24 @@
 
 All notable changes to **ShakeCursor** are documented in this file.
 
+## [1.3.5] - 2026-12-23
+
+> **4,099 lines of code in a single C# file (`ShakeCursor.cs`)** — packing both **Shake-to-Locate** and **Pointer Motion Blur** together with a complete **Fluent Design Settings UI**, zero external dependencies, and **~0.5 MB idle RAM**.
+
+### Fixed
+- **Pointer Motion Blur RAM Cutdown (~13–15 MB → ~0.5 MB idle):** Replaced per-frame `List<CopyItem>` allocations with pre-allocated `CopyItem[612]` and `Sample[512]` buffers, added partial `inked`-rect canvas wipes and dirty-row `Marshal.Copy`, switched to `UpdateLayeredWindowIndirect` dirty-rect updates, and added `1×1` overlay shrinking + canvas/sprite release + working-set trim after 1.5 s idle.
+- **Enlarged Cursor + Motion Blur Desync & 32 px Reset:** Moved cursor blanking/restoring to a dedicated `HideLoop` thread with a `pictureOf` handshake and shared `_cursorApiLock`, added live sprite resizing so the blur trail scales with the enlarged cursor, and wired unblanking to restore the active enlarged cursor size instead of resetting to `32 px`.
+- **Start Menu / Shell Cursor Vanishing, Minimize, Taskbar & Task Manager Fixes:** Pauses blur only over modal Windows 11 shell overlays (`Start`, `Search`, `Notification Center`) so the real cursor never vanishes, keeps motion blur active over the **Taskbar** and after minimizing Settings, and adds a lightweight `GetCursorPos` fallback poll so motion blur continues working over elevated windows like **Task Manager**.
+- **Custom Fluent Scrollbar:** Replaced the generic white WinForms scrollbar with a thin, theme-aware custom `FluentScrollPanel` / `FluentScrollBar` in both Dark and Light modes while preserving 1-step mouse-wheel scrolling on sliders.
+- **UI Polish & Contrast:** Refined Dark mode to a `#18191C` canvas with frosted elevated cards and sharp fonts, strengthened Light mode sidebar contrast, and updated the About page GitHub link to a readable cyan colour.
+
+### Changed
+- **Unified Footer Pause Button:** Renamed to **Pause All / Resume All** to pause and resume both Shake-to-Locate and Pointer Motion Blur together (remembering prior states and syncing toggles/tray icon live).
+- **Display-Aware Motion Blur Pacing:** Uses real monitor refresh rate (`500 / hz`) and physical `PixelsPerCm` via `GetDeviceCaps`, filters >40% teleport jumps, adds 16 ms speed-crossing debounce, and enables `PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION` on Windows 11.
+- **Rate-Limit-Free Update Checker:** Switched `UpdateChecker` to `HEAD /releases/latest` redirect inspection to avoid GitHub REST API rate limits.
+
+---
+
 ## [1.3.0] - 2026-12-22
 
 ### Added

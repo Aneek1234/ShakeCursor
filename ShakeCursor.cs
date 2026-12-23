@@ -11,6 +11,7 @@ using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
@@ -20,16 +21,15 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Lightweight macOS-style Shake-to-Locate cursor utility for Windows")]
 [assembly: AssemblyProduct("ShakeCursor")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Aneek")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.5.0")]
+[assembly: AssemblyFileVersion("1.3.5.0")]
 
 namespace ShakeCursor
 {
     public static class AppInfo
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.3.5";
         public const string RepoUrl = "https://github.com/Aneek1234/ShakeCursor";
-        public const string LatestReleaseApiUrl = "https://api.github.com/repos/Aneek1234/ShakeCursor/releases/latest";
         public const string ReleasesPageUrl = "https://github.com/Aneek1234/ShakeCursor/releases/latest";
     }
 
@@ -52,11 +52,31 @@ namespace ShakeCursor
             public int cyBottomHeight;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ACCENT_POLICY
+        {
+            public int AccentState;
+            public int AccentFlags;
+            public uint GradientColor;
+            public int AnimationId;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WINDOWCOMPOSITIONATTRIBDATA
+        {
+            public int Attribute;
+            public IntPtr Data;
+            public int SizeOfData;
+        }
+
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WINDOWCOMPOSITIONATTRIBDATA data);
 
         public static bool ResolveDarkMode(string themeMode)
         {
@@ -82,7 +102,12 @@ namespace ShakeCursor
             return false;
         }
 
-        public static void ApplyWindowBackdrop(IntPtr handle, bool dark, bool extendFrame)
+        public static void ApplyWindowBackdrop(IntPtr handle, bool dark)
+        {
+            ApplyWindowBackdrop(handle, dark, true);
+        }
+
+        public static void ApplyWindowBackdrop(IntPtr handle, bool dark, bool enableAcrylic)
         {
             try
             {
@@ -94,44 +119,51 @@ namespace ShakeCursor
                 int corner = DWMWCP_ROUND;
                 DwmSetWindowAttribute(handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
 
-                int backdrop = DWMSBT_TRANSIENTWINDOW;
-                DwmSetWindowAttribute(handle, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+                if (!enableAcrylic)
+                {
+                    MARGINS z = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = 0, cyBottomHeight = 0 };
+                    DwmExtendFrameIntoClientArea(handle, ref z);
+                    return;
+                }
 
-                // Keep margins at 0 so GDI ClearType text stays crisp (no alpha pass-through/bolding)
+                // Keep margins at 0 so GDI ClearType text stays razor-sharp (no bold/pass-through)
                 MARGINS m = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = 0, cyBottomHeight = 0 };
                 DwmExtendFrameIntoClientArea(handle, ref m);
+
+                int backdrop = DWMSBT_TRANSIENTWINDOW;
+                DwmSetWindowAttribute(handle, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
             }
             catch { }
         }
 
         public static Color GetBackColor(bool dark)
         {
-            return dark ? Color.FromArgb(18, 19, 23) : Color.FromArgb(243, 244, 247);
+            return dark ? Color.FromArgb(24, 25, 28) : Color.FromArgb(243, 244, 247);
         }
 
         public static Color GetSidebarColor(bool dark)
         {
-            return dark ? Color.FromArgb(13, 14, 17) : Color.FromArgb(224, 228, 235);
+            return dark ? Color.FromArgb(18, 19, 22) : Color.FromArgb(228, 231, 238);
         }
 
         public static Color GetCardColor(bool dark)
         {
-            return dark ? Color.FromArgb(28, 30, 35) : Color.FromArgb(255, 255, 255);
+            return dark ? Color.FromArgb(35, 37, 42) : Color.FromArgb(255, 255, 255);
         }
 
         public static Color GetCardBorderColor(bool dark)
         {
-            return dark ? Color.FromArgb(46, 49, 57) : Color.FromArgb(212, 216, 224);
+            return dark ? Color.FromArgb(58, 60, 66) : Color.FromArgb(214, 218, 226);
         }
 
         public static Color GetNavHoverColor(bool dark)
         {
-            return dark ? Color.FromArgb(34, 36, 43) : Color.FromArgb(214, 219, 228);
+            return dark ? Color.FromArgb(46, 48, 54) : Color.FromArgb(215, 219, 228);
         }
 
         public static Color GetNavActiveColor(bool dark)
         {
-            return dark ? Color.FromArgb(42, 45, 54) : Color.FromArgb(202, 208, 219);
+            return dark ? Color.FromArgb(52, 54, 62) : Color.FromArgb(196, 202, 214);
         }
 
         public static Color GetTextColor(bool dark)
@@ -141,7 +173,7 @@ namespace ShakeCursor
 
         public static Color GetSubTextColor(bool dark)
         {
-            return dark ? Color.FromArgb(158, 164, 174) : Color.FromArgb(90, 96, 106);
+            return dark ? Color.FromArgb(164, 170, 180) : Color.FromArgb(90, 96, 106);
         }
 
         public static Color GetAccentColor(bool dark)
@@ -171,17 +203,17 @@ namespace ShakeCursor
 
         public static Color GetButtonBackColor(bool dark)
         {
-            return dark ? Color.FromArgb(44, 46, 53) : Color.FromArgb(255, 255, 255);
+            return dark ? Color.FromArgb(50, 52, 58) : Color.FromArgb(255, 255, 255);
         }
 
         public static Color GetButtonHoverColor(bool dark)
         {
-            return dark ? Color.FromArgb(56, 59, 68) : Color.FromArgb(242, 244, 248);
+            return dark ? Color.FromArgb(60, 63, 71) : Color.FromArgb(240, 243, 248);
         }
 
         public static Color GetButtonBorderColor(bool dark)
         {
-            return dark ? Color.FromArgb(70, 73, 82) : Color.FromArgb(202, 206, 214);
+            return dark ? Color.FromArgb(72, 75, 84) : Color.FromArgb(200, 205, 214);
         }
 
         public static Color LerpColor(Color a, Color b, float t)
@@ -237,6 +269,7 @@ namespace ShakeCursor
         }
     }
 
+    // Rate-limit-free GitHub release checker (HEAD /releases/latest -> Location redirect)
     public static class UpdateChecker
     {
         public class UpdateResult
@@ -264,39 +297,47 @@ namespace ShakeCursor
             try
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(AppInfo.LatestReleaseApiUrl);
-                req.Method = "GET";
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(AppInfo.ReleasesPageUrl);
+                req.Method = "HEAD";
+                req.AllowAutoRedirect = false;
                 req.UserAgent = "ShakeCursor/" + AppInfo.Version;
-                req.Accept = "application/vnd.github+json";
-                req.Timeout = 6000;
-                req.ReadWriteTimeout = 6000;
+                req.Timeout = 7000;
+                req.ReadWriteTimeout = 7000;
 
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                using (Stream stream = resp.GetResponseStream())
-                using (StreamReader reader = new StreamReader(stream))
                 {
-                    string json = reader.ReadToEnd();
-                    Match tagMatch = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
-                    Match urlMatch = Regex.Match(json, "\"html_url\"\\s*:\\s*\"([^\"]+)\"");
-
-                    if (tagMatch.Success)
+                    string loc = resp.Headers["Location"];
+                    if (string.IsNullOrEmpty(loc))
                     {
-                        string rawTag = tagMatch.Groups[1].Value.Trim();
-                        string cleanTag = rawTag.TrimStart('v', 'V');
-                        res.LatestVersion = cleanTag;
-                        if (urlMatch.Success) res.ReleaseUrl = urlMatch.Groups[1].Value;
-
-                        Version currentVer;
-                        Version latestVer;
-                        if (TryParseVersion(AppInfo.Version, out currentVer) &&
-                            TryParseVersion(cleanTag, out latestVer))
-                        {
-                            res.UpdateAvailable = latestVer > currentVer;
-                            res.Success = true;
-                        }
-                        else res.ErrorMessage = "Could not parse version tag: " + rawTag;
+                        res.ErrorMessage = "No release redirect found.";
+                        return res;
                     }
-                    else res.ErrorMessage = "Could not find release tag in GitHub response.";
+                    if (!loc.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                        loc = "https://github.com" + loc;
+
+                    res.ReleaseUrl = loc;
+                    Match m = Regex.Match(loc, @"/tag/[vV]?(\d+(?:\.\d+){1,3})");
+                    if (!m.Success)
+                    {
+                        res.ErrorMessage = "Could not read release tag.";
+                        return res;
+                    }
+
+                    string cleanTag = m.Groups[1].Value;
+                    res.LatestVersion = cleanTag;
+
+                    Version currentVer;
+                    Version latestVer;
+                    if (TryParseVersion(AppInfo.Version, out currentVer) &&
+                        TryParseVersion(cleanTag, out latestVer))
+                    {
+                        res.UpdateAvailable = latestVer > currentVer;
+                        res.Success = true;
+                    }
+                    else
+                    {
+                        res.ErrorMessage = "Could not parse version: " + cleanTag;
+                    }
                 }
             }
             catch (Exception ex) { res.ErrorMessage = ex.Message; }
@@ -327,7 +368,7 @@ namespace ShakeCursor
         public bool CursorsModified = false;
         public string ThemeMode = "System";
 
-        // Pointer Motion Blur (v1.3.0 defaults)
+        // Pointer Motion Blur defaults
         public bool MotionBlurEnabled = false;
         public int BlurTrailOpacity = 50;
         public int BlurTrailMs = 25;
@@ -519,6 +560,233 @@ namespace ShakeCursor
         }
     }
 
+    // Custom theme-aware Windows 11 thin scrollbar
+    public class FluentScrollBar : Control
+    {
+        public bool DarkMode = true;
+        private int _viewport = 100;
+        private int _content = 100;
+        private int _value = 0;
+        private bool _hovered = false;
+        private bool _dragging = false;
+        private int _dragOffsetY = 0;
+
+        public event EventHandler ScrollChanged;
+
+        public int Value { get { return _value; } }
+
+        public FluentScrollBar()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.ResizeRedraw |
+                     ControlStyles.UserPaint, true);
+            Width = 12;
+            Cursor = Cursors.Hand;
+        }
+
+        public void SetMetrics(int viewport, int content, int value)
+        {
+            _viewport = Math.Max(1, viewport);
+            _content = Math.Max(_viewport, content);
+            int max = Math.Max(0, _content - _viewport);
+            _value = Math.Max(0, Math.Min(max, value));
+            Visible = max > 0;
+            Invalidate();
+        }
+
+        private Rectangle GetThumbRect()
+        {
+            int max = Math.Max(1, _content - _viewport);
+            int pad = 4;
+            int trackH = Math.Max(1, Height - pad * 2);
+            int thumbH = Math.Max(28, (int)Math.Round((double)_viewport / _content * trackH));
+            if (thumbH > trackH) thumbH = trackH;
+            int thumbY = pad + (int)Math.Round((double)_value / max * (trackH - thumbH));
+            int thumbW = (_hovered || _dragging) ? 7 : 4;
+            int thumbX = Width - thumbW - 2;
+            return new Rectangle(thumbX, thumbY, thumbW, thumbH);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            Rectangle thumb = GetThumbRect();
+            if (e.Y >= thumb.Top && e.Y <= thumb.Bottom)
+            {
+                _dragging = true;
+                _dragOffsetY = e.Y - thumb.Top;
+                Invalidate();
+            }
+            else
+            {
+                JumpToY(e.Y - thumb.Height / 2);
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (_dragging)
+            {
+                if ((Control.MouseButtons & MouseButtons.Left) == 0) { _dragging = false; Invalidate(); return; }
+                JumpToY(e.Y - _dragOffsetY);
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); _dragging = false; Invalidate(); }
+        protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); _dragging = false; Invalidate(); }
+
+        private void JumpToY(int desiredTop)
+        {
+            int max = Math.Max(0, _content - _viewport);
+            if (max <= 0) return;
+            Rectangle thumb = GetThumbRect();
+            int pad = 4;
+            int travel = Math.Max(1, (Height - pad * 2) - thumb.Height);
+            double ratio = (double)(desiredTop - pad) / travel;
+            if (ratio < 0.0) ratio = 0.0;
+            if (ratio > 1.0) ratio = 1.0;
+            int newVal = (int)Math.Round(ratio * max);
+            if (newVal != _value)
+            {
+                _value = newVal;
+                Invalidate();
+                if (ScrollChanged != null) ScrollChanged(this, EventArgs.Empty);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (SolidBrush bg = new SolidBrush(ThemeHelper.GetBackColor(DarkMode)))
+                g.FillRectangle(bg, ClientRectangle);
+
+            if (_content <= _viewport) return;
+
+            if (_hovered || _dragging)
+            {
+                Rectangle track = new Rectangle(Width - 10, 2, 9, Height - 4);
+                Color trackCol = DarkMode ? Color.FromArgb(40, 42, 47) : Color.FromArgb(232, 235, 241);
+                using (GraphicsPath tp = ThemeHelper.CreateRoundedRect(track, 4))
+                using (SolidBrush tb = new SolidBrush(trackCol))
+                    g.FillPath(tb, tp);
+            }
+
+            Rectangle thumb = GetThumbRect();
+            Color thumbCol = DarkMode
+                ? ((_hovered || _dragging) ? Color.FromArgb(152, 158, 170) : Color.FromArgb(112, 118, 130))
+                : ((_hovered || _dragging) ? Color.FromArgb(118, 124, 136) : Color.FromArgb(164, 170, 182));
+
+            using (GraphicsPath p = ThemeHelper.CreateRoundedRect(thumb, thumb.Width / 2))
+            using (SolidBrush br = new SolidBrush(thumbCol))
+                g.FillPath(br, p);
+        }
+    }
+
+    // Smooth themed scroll container (zero white Win32 scrollbars)
+    public class FluentScrollPanel : Panel
+    {
+        private Panel _viewport;
+        private Panel _inner;
+        private FluentScrollBar _scrollBar;
+        private int _scrollY = 0;
+        private int _contentHeight = 0;
+        private int _topOffset = 0;
+
+        public Panel ContentPanel { get { return _inner; } }
+        public bool IsScrollable { get { return _contentHeight > _viewport.ClientSize.Height; } }
+
+        public FluentScrollPanel()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+
+            _scrollBar = new FluentScrollBar { Dock = DockStyle.Right, Width = 12, Visible = false };
+            _scrollBar.ScrollChanged += delegate
+            {
+                _scrollY = _scrollBar.Value;
+                ApplyScrollPos();
+            };
+
+            _viewport = new Panel { Dock = DockStyle.Fill };
+            _inner = new Panel { Location = new Point(0, 0), Size = new Size(580, 400) };
+
+            _viewport.Controls.Add(_inner);
+            Controls.Add(_viewport);
+            Controls.Add(_scrollBar);
+
+            _viewport.Resize += delegate { SyncScrollMetrics(); };
+        }
+
+        public void SetSlideOffset(int topOffset)
+        {
+            _topOffset = topOffset;
+            ApplyScrollPos();
+        }
+
+        public void SetContentHeight(int height)
+        {
+            _contentHeight = Math.Max(1, height);
+            _inner.Height = Math.Max(_viewport.ClientSize.Height, _contentHeight);
+            SyncScrollMetrics();
+        }
+
+        public void SyncScrollMetrics()
+        {
+            if (_viewport == null || _inner == null) return;
+            int vw = Math.Max(100, _viewport.ClientSize.Width);
+            int vh = Math.Max(100, _viewport.ClientSize.Height);
+            _inner.Width = vw - 6;
+            _inner.Height = Math.Max(vh, _contentHeight);
+
+            int max = Math.Max(0, _contentHeight - vh);
+            if (_scrollY > max) _scrollY = max;
+            if (_scrollY < 0) _scrollY = 0;
+
+            _scrollBar.SetMetrics(vh, _contentHeight, _scrollY);
+            ApplyScrollPos();
+        }
+
+        public void ScrollBy(int deltaY)
+        {
+            int max = Math.Max(0, _contentHeight - _viewport.ClientSize.Height);
+            if (max <= 0) return;
+            int next = Math.Max(0, Math.Min(max, _scrollY + deltaY));
+            if (next != _scrollY)
+            {
+                _scrollY = next;
+                _scrollBar.SetMetrics(_viewport.ClientSize.Height, _contentHeight, _scrollY);
+                ApplyScrollPos();
+            }
+        }
+
+        public void ResetScroll()
+        {
+            _scrollY = 0;
+            SyncScrollMetrics();
+        }
+
+        private void ApplyScrollPos()
+        {
+            _inner.Top = _topOffset - _scrollY;
+        }
+
+        public void ApplyTheme(bool dark)
+        {
+            Color bg = ThemeHelper.GetBackColor(dark);
+            BackColor = bg;
+            _viewport.BackColor = bg;
+            _inner.BackColor = bg;
+            _scrollBar.DarkMode = dark;
+            _scrollBar.Invalidate();
+        }
+    }
+
     // Time-based cubic ease-out Windows 11 Toggle Switch
     public class ToggleSwitch : Control
     {
@@ -614,7 +882,7 @@ namespace ShakeCursor
             Rectangle rect = new Rectangle(1, 1, Width - 3, Height - 3);
             int radius = rect.Height / 2;
 
-            Color offFill = _darkMode ? Color.FromArgb(44, 46, 52) : Color.FromArgb(245, 246, 248);
+            Color offFill = _darkMode ? Color.FromArgb(46, 48, 54) : Color.FromArgb(245, 246, 248);
             Color onFill = ThemeHelper.GetAccentColor(_darkMode);
             if (_hovered) onFill = ControlPaint.Light(onFill, 0.10f);
             Color fill = ThemeHelper.LerpColor(offFill, onFill, _animPos);
@@ -630,7 +898,6 @@ namespace ShakeCursor
                 using (Pen pen = new Pen(border, 1.3f)) g.DrawPath(pen, path);
             }
 
-            // Subtle horizontal stretch while gliding mid-animation
             float midMotion = 1f - Math.Abs(_animPos - 0.5f) * 2f;
             float knobH = _hovered ? 14f : 12f;
             float knobW = knobH + midMotion * 3.5f;
@@ -691,7 +958,8 @@ namespace ShakeCursor
             Color fill, border, fg;
             if (IsAccent)
             {
-                fill = _pressed ? Color.FromArgb(0, 84, 160) : (_hovered ? Color.FromArgb(20, 120, 210) : Color.FromArgb(0, 103, 192));
+                Color acc = ThemeHelper.GetAccentColor(false);
+                fill = _pressed ? ControlPaint.Dark(acc, 0.15f) : (_hovered ? ControlPaint.Light(acc, 0.12f) : acc);
                 border = fill;
                 fg = Color.White;
             }
@@ -891,7 +1159,7 @@ namespace ShakeCursor
             float ratio = Maximum > Minimum ? (float)(_value - Minimum) / (Maximum - Minimum) : 0f;
             int thumbX = pad + (int)Math.Round(ratio * trackW);
 
-            Color trackBg = DarkMode ? Color.FromArgb(88, 92, 102) : Color.FromArgb(196, 200, 208);
+            Color trackBg = DarkMode ? Color.FromArgb(90, 94, 104) : Color.FromArgb(196, 200, 208);
             Color accent = ThemeHelper.GetAccentColor(DarkMode);
 
             Rectangle fullTrack = new Rectangle(pad, cy - trackH / 2, trackW, trackH);
@@ -909,8 +1177,8 @@ namespace ShakeCursor
             }
 
             int outerR = 9;
-            Color outerFill = DarkMode ? Color.FromArgb(62, 64, 72) : Color.White;
-            Color outerBorder = DarkMode ? Color.FromArgb(95, 98, 108) : Color.FromArgb(186, 190, 198);
+            Color outerFill = DarkMode ? Color.FromArgb(64, 66, 74) : Color.White;
+            Color outerBorder = DarkMode ? Color.FromArgb(98, 102, 112) : Color.FromArgb(186, 190, 198);
             using (SolidBrush br = new SolidBrush(outerFill))
                 g.FillEllipse(br, thumbX - outerR, cy - outerR, outerR * 2, outerR * 2);
             using (Pen pen = new Pen(outerBorder, 1f))
@@ -1109,18 +1377,30 @@ namespace ShakeCursor
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
-            Color fill = _hovered ? ThemeHelper.GetNavHoverColor(DarkMode) : ThemeHelper.GetCardColor(DarkMode);
-            Color border = ThemeHelper.GetCardBorderColor(DarkMode);
+
+            Color topFill = DarkMode
+                ? (_hovered ? Color.FromArgb(54, 57, 66) : Color.FromArgb(44, 46, 53))
+                : (_hovered ? Color.FromArgb(248, 250, 253) : Color.FromArgb(255, 255, 255));
+            Color botFill = DarkMode
+                ? (_hovered ? Color.FromArgb(44, 47, 55) : Color.FromArgb(35, 37, 43))
+                : (_hovered ? Color.FromArgb(240, 243, 248) : Color.FromArgb(249, 250, 252));
+            Color border = DarkMode ? Color.FromArgb(66, 70, 80) : Color.FromArgb(212, 216, 224);
+            Color topHighlight = DarkMode ? Color.FromArgb(42, 255, 255, 255) : Color.FromArgb(180, 255, 255, 255);
 
             using (GraphicsPath path = ThemeHelper.CreateRoundedRect(rect, CornerRadius))
             {
-                using (SolidBrush br = new SolidBrush(fill)) g.FillPath(br, path);
-                using (Pen pen = new Pen(border, 1f)) g.DrawPath(pen, path);
+                using (LinearGradientBrush br = new LinearGradientBrush(rect, topFill, botFill, LinearGradientMode.Vertical))
+                    g.FillPath(br, path);
+                using (Pen pen = new Pen(border, 1f))
+                    g.DrawPath(pen, path);
             }
+
+            // Subtle frosted top-edge specular highlight
+            using (Pen hi = new Pen(topHighlight, 1f))
+                g.DrawLine(hi, CornerRadius, 1, Width - CornerRadius - 1, 1);
         }
     }
 
-    // Bright orange "Experimental" pill badge
     public class PillBadge : Control
     {
         public bool DarkMode = true;
@@ -1150,11 +1430,10 @@ namespace ShakeCursor
         }
     }
 
-    // Inline Fluent Update Status Widget (green check + Up to date + Last checked timestamp)
     public class UpdateStatusControl : Control
     {
         public bool DarkMode = true;
-        public int State = 0; // 0 = ready/up-to-date, 1 = checking, 2 = update available, 3 = error
+        public int State = 0; // 0 = up-to-date, 1 = checking, 2 = update available, 3 = error
         public string Headline = "Up to date";
         public string Subline = "Click Check Updates to verify";
         public string ReleaseUrl = AppInfo.ReleasesPageUrl;
@@ -1180,7 +1459,7 @@ namespace ShakeCursor
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            Color circleColor = Color.FromArgb(108, 203, 95); // green
+            Color circleColor = Color.FromArgb(108, 203, 95);
             string glyph = "\u2713";
             if (State == 1) { circleColor = ThemeHelper.GetAccentColor(DarkMode); glyph = "\u21BB"; }
             else if (State == 2) { circleColor = Color.FromArgb(255, 162, 32); glyph = "\u2B07"; }
@@ -1201,17 +1480,26 @@ namespace ShakeCursor
         }
     }
 
-    // Standalone Pointer Afterimage Motion Blur engine (supports live enlarged cursor size & pumps messages)
+    // Standalone Pointer Afterimage Motion Blur Engine (v1.3.5: low-RAM, shell-safe, dedicated hider, live resize)
     public class MotionBlurEngine : IDisposable
     {
         private AppConfig _config;
-        private Thread _worker;
+        private readonly object _cursorApiLock;
+        private readonly Action _onRestoreCursors;
+
+        private Thread _renderWorker;
+        private Thread _hideWorker;
         private volatile bool _stop = false;
-        private volatile bool _paused = false;
         private volatile int _liveCursorSize = 32;
+        private volatile bool _blankActive = false;
+        private volatile bool _hideWanted = false;
+        private IntPtr _pictureOf = IntPtr.Zero;
+        private volatile bool _drawFailed = false;
 
         private const int MAX_SAMPLES = 512;
-        private const int MAX_COPIES = 90;
+        private const int MAX_COPIES = 100;
+        private const int COPY_BUF = 612;
+        private const int MAX_SPRITES = 8;
         private const double COVER_PX = 10.0;
         private const int HOLD_MS = 10;
         private const int SHOW_WINDOW_MS = 12;
@@ -1222,24 +1510,74 @@ namespace ShakeCursor
         private class Sprite
         {
             public IntPtr Handle;
-            public int W, H, Hx, Hy;
+            public int Id, W, H, Hx, Hy;
             public int[] Px;
-            public int[] SpanStart;
-            public int[] SpanEnd;
         }
 
         private readonly object _histLock = new object();
         private Sample[] _hist = new Sample[MAX_SAMPLES];
         private int _histN = 0;
         private long _lastHookMoveMs = 0;
+        private IntPtr _curHandle = IntPtr.Zero;
         private AutoResetEvent _wakeEvent = new AutoResetEvent(false);
+        private AutoResetEvent _hideChanged = new AutoResetEvent(false);
 
-        private List<Sprite> _sprites = new List<Sprite>();
+        // Pre-allocated frame buffers (zero per-frame heap allocations)
+        private Sample[] _localPts = new Sample[MAX_SAMPLES];
+        private CopyItem[] _copies = new CopyItem[COPY_BUF];
+
+        private List<Sprite> _sprites = new List<Sprite>(MAX_SPRITES);
         private Sprite _lastSprite = null;
+        private int _nextSpriteId = 0;
+
+        // Resized sprite cache for smooth live scaling (enlarge & shrink)
+        private int[] _pic = null;
+        private int[] _spanStart = null;
+        private int[] _spanEnd = null;
+        private int _picId = 0, _picW = 0, _picH = 0;
 
         private BlurOverlayForm _overlayForm = null;
         private IntPtr _overlayHwnd = IntPtr.Zero;
         private IntPtr _memDc = IntPtr.Zero;
+        private IntPtr _dib = IntPtr.Zero;
+        private IntPtr _dibOld = IntPtr.Zero;
+        private IntPtr _dibBits = IntPtr.Zero;
+        private int _canvasW = 0, _canvasH = 0;
+        private int[] _scratch = null;
+        private bool _shown = false;
+        private RECT _winRect;
+        private RECT _inked;
+        private bool _winPlaced = false;
+
+        // Unmanaged scratch pointers for UpdateLayeredWindowIndirect (allocated once)
+        private IntPtr _pDst = IntPtr.Zero;
+        private IntPtr _pSrc = IntPtr.Zero;
+        private IntPtr _pSize = IntPtr.Zero;
+        private IntPtr _pBlend = IntPtr.Zero;
+        private IntPtr _pDirty = IntPtr.Zero;
+
+        private RECT _monRect;
+        private bool _monMeasured = false;
+        private double _pxPerCm = 38.0;
+        private int _monCursorSize = 32;
+        private int _frameGapMs = 6;
+        private long _lastFastMs = 0;
+
+        private static readonly uint[] HideIds = new uint[] {
+            32512, 32513, 32515, 32516, 32642, 32643, 32644,
+            32645, 32646, 32648, 32649, 32651, 32671, 32672
+        };
+
+        private static readonly uint[] StdIds = new uint[] {
+            32512, 32513, 32514, 32515, 32516, 32631, 32642, 32643,
+            32644, 32645, 32646, 32648, 32649, 32650, 32651, 32671, 32672
+        };
+        private static readonly string[] StdNames = new string[] {
+            "Arrow", "IBeam", "Wait", "Crosshair", "UpArrow", "NWPen", "SizeNWSE", "SizeNESW",
+            "SizeWE", "SizeNS", "SizeAll", "No", "Hand", "AppStarting", "Help", "Pin", "Person"
+        };
+
+        private StringBuilder _clsBuf = new StringBuilder(64);
 
         private class BlurOverlayForm : Form
         {
@@ -1262,41 +1600,20 @@ namespace ShakeCursor
                 }
             }
         }
-        private IntPtr _dib = IntPtr.Zero;
-        private IntPtr _dibOld = IntPtr.Zero;
-        private IntPtr _dibBits = IntPtr.Zero;
-        private int _canvasW = 0, _canvasH = 0;
-        private int[] _scratch = null;
-        private bool _shown = false;
-        private RECT _winRect;
-        private bool _winPlaced = false;
 
-        private bool _blankActive = false;
-        private long _lastFastMs = 0;
-        private bool _hideWanted = false;
-        private double _pxPerCm = 38.0;
-        private int _baseCursorSize = 32;
-        private int _frameGapMs = 6;
+        public bool IsBlankActive { get { return _blankActive; } }
 
-        private static readonly uint[] HideIds = new uint[] {
-            32512, 32513, 32515, 32516, 32642, 32643, 32644,
-            32645, 32646, 32648, 32649, 32651, 32671, 32672
-        };
-
-        private WndProcDelegate _wndProc;
-        private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-        private const string OverlayClassName = "ShakeCursorMotionBlurOverlay";
-
-        public MotionBlurEngine(AppConfig config)
+        public MotionBlurEngine(AppConfig config, object cursorApiLock, Action onRestoreCursors)
         {
             _config = config;
-        }
+            _cursorApiLock = cursorApiLock;
+            _onRestoreCursors = onRestoreCursors;
 
-        public void SetPaused(bool paused)
-        {
-            _paused = paused;
-            if (paused) RestoreIfBlank();
-            _wakeEvent.Set();
+            _pDst = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(POINT)));
+            _pSrc = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(POINT)));
+            _pSize = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(SIZE)));
+            _pBlend = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(BLENDFUNCTION)));
+            _pDirty = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(RECT)));
         }
 
         public void SetLiveCursorSize(int size)
@@ -1304,13 +1621,30 @@ namespace ShakeCursor
             _liveCursorSize = size > 0 ? size : 32;
         }
 
+        public void Wake()
+        {
+            _wakeEvent.Set();
+            _hideChanged.Set();
+        }
+
         public void PushMouseSample(int x, int y)
         {
-            if (!_config.MotionBlurEnabled || _paused) return;
+            if (!_config.MotionBlurEnabled) return;
             long now = NowMs();
             lock (_histLock)
             {
-                if (_histN > 0 && _hist[_histN - 1].x == x && _hist[_histN - 1].y == y) return;
+                if (_histN > 0)
+                {
+                    Sample prev = _hist[_histN - 1];
+                    if (prev.x == x && prev.y == y) return;
+                    int vw = GetSystemMetrics(78);
+                    int vh = GetSystemMetrics(79);
+                    if (vw > 0 && vh > 0 && (Math.Abs(x - prev.x) * 5 > vw * 2 || Math.Abs(y - prev.y) * 5 > vh * 2))
+                    {
+                        _histN = 0;
+                    }
+                }
+
                 if (_histN > 0 && _hist[_histN - 1].t == now)
                 {
                     _hist[_histN - 1].x = x;
@@ -1332,47 +1666,163 @@ namespace ShakeCursor
 
         public void Start()
         {
-            if (_worker != null) return;
+            if (_renderWorker != null) return;
             _stop = false;
-            _worker = new Thread(RunLoop);
-            _worker.SetApartmentState(ApartmentState.STA);
-            _worker.IsBackground = true;
-            _worker.Priority = ThreadPriority.AboveNormal;
-            _worker.Start();
+
+            // Prevent Windows 11 from throttling timer resolution when Settings is hidden
+            try
+            {
+                PROCESS_POWER_THROTTLING_STATE pt = new PROCESS_POWER_THROTTLING_STATE { Version = 1, ControlMask = 4, StateMask = 0 };
+                SetProcessInformation(Process.GetCurrentProcess().Handle, 4, ref pt, (uint)Marshal.SizeOf(pt));
+            }
+            catch { }
+
+            _hideWorker = new Thread(HideLoop);
+            _hideWorker.IsBackground = true;
+            _hideWorker.Start();
+
+            _renderWorker = new Thread(RenderLoop);
+            _renderWorker.SetApartmentState(ApartmentState.STA);
+            _renderWorker.IsBackground = true;
+            _renderWorker.Priority = ThreadPriority.AboveNormal;
+            _renderWorker.Start();
         }
 
         public void Stop()
         {
             _stop = true;
             _wakeEvent.Set();
-            if (_worker != null)
-            {
-                _worker.Join(1000);
-                _worker = null;
-            }
-            RestoreIfBlank();
+            _hideChanged.Set();
+            if (_renderWorker != null) { _renderWorker.Join(1200); _renderWorker = null; }
+            if (_hideWorker != null) { _hideWorker.Join(1200); _hideWorker = null; }
+            RequestUnblankSync();
         }
 
         public void Dispose()
         {
             Stop();
             if (_wakeEvent != null) { _wakeEvent.Dispose(); _wakeEvent = null; }
-        }
-
-        private void RestoreIfBlank()
-        {
-            if (_blankActive)
-            {
-                SystemParametersInfoW(0x0057, 0, IntPtr.Zero, 0);
-                _blankActive = false;
-                _config.CursorsModified = false;
-                _config.Save();
-            }
+            if (_hideChanged != null) { _hideChanged.Dispose(); _hideChanged = null; }
+            if (_pDst != IntPtr.Zero) { Marshal.FreeHGlobal(_pDst); _pDst = IntPtr.Zero; }
+            if (_pSrc != IntPtr.Zero) { Marshal.FreeHGlobal(_pSrc); _pSrc = IntPtr.Zero; }
+            if (_pSize != IntPtr.Zero) { Marshal.FreeHGlobal(_pSize); _pSize = IntPtr.Zero; }
+            if (_pBlend != IntPtr.Zero) { Marshal.FreeHGlobal(_pBlend); _pBlend = IntPtr.Zero; }
+            if (_pDirty != IntPtr.Zero) { Marshal.FreeHGlobal(_pDirty); _pDirty = IntPtr.Zero; }
         }
 
         private static long NowMs()
         {
             return Stopwatch.GetTimestamp() * 1000L / Stopwatch.Frequency;
+        }
+
+        private void RequestUnblankSync()
+        {
+            _hideWanted = false;
+            lock (_cursorApiLock)
+            {
+                if (_blankActive)
+                {
+                    _blankActive = false;
+                    if (_onRestoreCursors != null) _onRestoreCursors();
+                    else SystemParametersInfoW(0x0057, 0, IntPtr.Zero, 0);
+                }
+            }
+        }
+
+        // Dedicated hider thread so SPI_SETCURSORS (~20 ms) never stalls frame rendering
+        private void HideLoop()
+        {
+            byte[] andMask = new byte[128];
+            byte[] xorMask = new byte[128];
+            for (int i = 0; i < 128; i++) andMask[i] = 0xFF;
+
+            while (!_stop)
+            {
+                bool want = _hideWanted;
+                IntPtr cur = _curHandle;
+
+                if (want && !_blankActive && _pictureOf == cur && cur != IntPtr.Zero && !_drawFailed)
+                {
+                    lock (_cursorApiLock)
+                    {
+                        if (_hideWanted && !_blankActive && !_stop)
+                        {
+                            _blankActive = true;
+                            _config.CursorsModified = true;
+                            for (int i = 0; i < HideIds.Length; i++)
+                            {
+                                IntPtr c = CreateCursor(IntPtr.Zero, 0, 0, 32, 32, andMask, xorMask);
+                                if (c != IntPtr.Zero && !SetSystemCursor(c, HideIds[i])) DestroyCursor(c);
+                            }
+                        }
+                    }
+                }
+                else if (!want && _blankActive)
+                {
+                    lock (_cursorApiLock)
+                    {
+                        if (!_hideWanted && _blankActive)
+                        {
+                            _blankActive = false;
+                            if (_onRestoreCursors != null) _onRestoreCursors();
+                            else SystemParametersInfoW(0x0057, 0, IntPtr.Zero, 0);
+                        }
+                    }
+                }
+
+                _hideChanged.WaitOne(250);
+            }
+            RequestUnblankSync();
+        }
+
+        private string GetRootClassName(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return null;
+            IntPtr root = GetAncestor(hwnd, 2); // GA_ROOT
+            if (root != IntPtr.Zero) hwnd = root;
+            _clsBuf.Length = 0;
+            int len = GetClassNameW(hwnd, _clsBuf, _clsBuf.Capacity);
+            return len > 0 ? _clsBuf.ToString() : null;
+        }
+
+        private static bool IsModalShellOverlay(string cls)
+        {
+            if (string.IsNullOrEmpty(cls)) return false;
+            return cls == "Windows.UI.Core.CoreWindow" ||
+                   cls == "NotifyIconOverflowWindow" ||
+                   cls == "TopLevelWindowForOverflowXamlIsland" ||
+                   cls == "XamlExplorerHostIslandWindow" ||
+                   cls == "MultitaskingViewFrame" ||
+                   cls == "StartMenuSizingFrame" ||
+                   cls == "LauncherTipWnd";
+        }
+
+        // Only pause when the cursor is over modal shell overlays (Start, Search, Notifications)
+        private bool IsOverShellSurface(int x, int y)
+        {
+            POINT pt = new POINT { x = x, y = y };
+            IntPtr hovered = WindowFromPoint(pt);
+            if (hovered != IntPtr.Zero && hovered != _overlayHwnd)
+            {
+                string hvCls = GetRootClassName(hovered);
+                if (IsModalShellOverlay(hvCls))
+                    return true;
+            }
+            return false;
+        }
+
+        private bool IsForegroundElevated()
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero) return false;
+            uint pid;
+            GetWindowThreadProcessId(fg, out pid);
+            if (pid == 0) return false;
+            // PROCESS_QUERY_INFORMATION (0x0400) fails with ACCESS_DENIED on elevated/protected windows like Task Manager
+            IntPtr hProc = OpenProcess(0x0400, false, pid);
+            if (hProc == IntPtr.Zero) return true;
+            CloseHandle(hProc);
+            return false;
         }
 
         private void PumpOverlayMessages()
@@ -1385,7 +1835,7 @@ namespace ShakeCursor
             }
         }
 
-        private void RunLoop()
+        private void RenderLoop()
         {
             _overlayForm = new BlurOverlayForm();
             _overlayHwnd = _overlayForm.Handle;
@@ -1393,30 +1843,47 @@ namespace ShakeCursor
             _memDc = CreateCompatibleDC(initScreenDc);
             ReleaseDC(IntPtr.Zero, initScreenDc);
 
-            Sample[] localPts = new Sample[MAX_SAMPLES];
             long lastFrameMs = 0;
             bool trimmed = true;
             bool timerHigh = false;
             long lastMonCheckMs = -10000;
-            long drawFastSince = -1;
+            long lastShellCheckMs = -1000;
+            bool overShell = false;
+            long lastElevCheckMs = -1000;
+            bool fgElevated = false;
+            long crossedAt = 0;
             bool fastEnough = false;
 
             while (!_stop)
             {
                 PumpOverlayMessages();
 
-                if (!_config.MotionBlurEnabled || _paused || (_config.AutoPauseFullscreen && FullscreenHelper.IsFullscreenAppActive()))
+                if (!_config.MotionBlurEnabled || (_config.AutoPauseFullscreen && FullscreenHelper.IsFullscreenAppActive()))
                 {
                     if (_shown) HideOverlay();
-                    RestoreIfBlank();
+                    if (_hideWanted) { _hideWanted = false; _hideChanged.Set(); }
                     lock (_histLock) { _histN = 0; }
+                    fastEnough = false; crossedAt = 0;
                     if (timerHigh) { timeEndPeriod(1); timerHigh = false; }
-                    if (!trimmed) { ReleaseCanvas(); trimmed = true; }
-                    _wakeEvent.WaitOne(200);
+                    if (!trimmed) { TrimMemory(); trimmed = true; }
+                    _wakeEvent.WaitOne(250);
                     continue;
                 }
 
                 long now = NowMs();
+                if (now - lastElevCheckMs >= 250)
+                {
+                    lastElevCheckMs = now;
+                    fgElevated = IsForegroundElevated();
+                }
+
+                // UIPI blocks WH_MOUSE_LL over elevated windows (Task Manager, Admin Terminal): poll GetCursorPos
+                if (fgElevated)
+                {
+                    POINT pt;
+                    if (GetCursorPos(out pt)) PushMouseSample(pt.x, pt.y);
+                }
+
                 int trailMs = _config.BlurTrailMs;
                 int np = 0;
                 long lastMoveMs = 0;
@@ -1431,23 +1898,40 @@ namespace ShakeCursor
                         _histN -= drop;
                     }
                     np = _histN;
-                    if (np > 0) Array.Copy(_hist, 0, localPts, 0, np);
+                    if (np > 0) Array.Copy(_hist, 0, _localPts, 0, np);
                     lastMoveMs = _lastHookMoveMs;
                 }
 
                 if (np < 2 || now - lastMoveMs > trailMs + 40)
                 {
                     if (_shown) HideOverlay();
-                    RestoreIfBlank();
-                    fastEnough = false;
-                    drawFastSince = -1;
+                    if (_hideWanted) { _hideWanted = false; _hideChanged.Set(); }
+                    fastEnough = false; crossedAt = 0;
                     if (timerHigh) { timeEndPeriod(1); timerHigh = false; }
                     if (!trimmed && now - lastMoveMs > 1500)
                     {
-                        ReleaseCanvas();
+                        TrimMemory();
                         trimmed = true;
                     }
-                    _wakeEvent.WaitOne(trimmed ? 500 : 100);
+                    int idleWait = fgElevated ? (now - lastMoveMs < 1000 ? 4 : 12) : (trimmed ? 500 : 80);
+                    _wakeEvent.WaitOne(idleWait);
+                    continue;
+                }
+
+                Sample last = _localPts[np - 1];
+
+                // Check Windows 11 shell surfaces (Start menu, Search, Taskbar, Notifications)
+                if (now - lastShellCheckMs >= 25)
+                {
+                    lastShellCheckMs = now;
+                    overShell = IsOverShellSurface(last.x, last.y);
+                }
+
+                if (overShell)
+                {
+                    if (_shown) HideOverlay();
+                    if (_hideWanted) { _hideWanted = false; _hideChanged.Set(); }
+                    _wakeEvent.WaitOne(20);
                     continue;
                 }
 
@@ -1457,25 +1941,28 @@ namespace ShakeCursor
                 if (!showing)
                 {
                     if (_shown) HideOverlay();
-                    RestoreIfBlank();
-                    _wakeEvent.WaitOne(30);
+                    if (_hideWanted) { _hideWanted = false; _hideChanged.Set(); }
+                    _wakeEvent.WaitOne(25);
                     continue;
                 }
 
-                if (now - lastMonCheckMs >= 1000)
+                if (!_blankActive) _curHandle = ci.hCursor;
+
+                if (!_monMeasured || now - lastMonCheckMs >= 1000 ||
+                    last.x < _monRect.Left || last.x >= _monRect.Right || last.y < _monRect.Top || last.y >= _monRect.Bottom)
                 {
                     lastMonCheckMs = now;
-                    UpdateMonitorMetrics();
+                    UpdateMonitorMetrics(last.x, last.y);
                 }
 
-                long dt = localPts[np - 1].t - localPts[0].t;
+                long dt = _localPts[np - 1].t - _localPts[0].t;
                 int j = np - 1;
-                while (j > 0 && now - localPts[j - 1].t <= SHOW_WINDOW_MS) j--;
+                while (j > 0 && now - _localPts[j - 1].t <= SHOW_WINDOW_MS) j--;
                 double path = 0, recentPath = 0;
                 for (int i = 1; i < np; i++)
                 {
-                    double dx = localPts[i].x - localPts[i - 1].x;
-                    double dy = localPts[i].y - localPts[i - 1].y;
+                    double dx = _localPts[i].x - _localPts[i - 1].x;
+                    double dy = _localPts[i].y - _localPts[i - 1].y;
                     double d = Math.Sqrt(dx * dx + dy * dy);
                     path += d;
                     if (i > j) recentPath += d;
@@ -1486,25 +1973,24 @@ namespace ShakeCursor
                 bool wantDraw = (_config.BlurDrawSpeedCm == 0 || (dt >= 4 && speed >= drawAt));
                 if (wantDraw == fastEnough || _config.BlurDrawSpeedCm == 0)
                 {
-                    drawFastSince = -1;
+                    crossedAt = 0;
                     fastEnough = wantDraw;
                 }
-                else if (drawFastSince < 0) drawFastSince = now;
-                else if (now - drawFastSince >= 14) { drawFastSince = -1; fastEnough = wantDraw; }
+                else if (crossedAt == 0) crossedAt = now;
+                else if (now - crossedAt >= 16) { crossedAt = 0; fastEnough = wantDraw; }
 
-                if (!_config.BlurHideWhenFast) _hideWanted = false;
+                bool wasHidden = _hideWanted;
+                if (!_config.BlurHideWhenFast || _drawFailed) _hideWanted = false;
                 else if (dt >= 8)
                 {
                     double hideSpeed = _config.BlurHideSpeedCm * _pxPerCm;
-                    long recentDt = now - localPts[j].t;
+                    long recentDt = now - _localPts[j].t;
                     double recent = recentDt >= 4 ? recentPath * 1000.0 / recentDt : speed;
                     if (speed > hideSpeed) { _hideWanted = true; _lastFastMs = now; }
                     else if (_hideWanted && recent < hideSpeed * 0.5 && now - _lastFastMs > HOLD_MS) _hideWanted = false;
                 }
                 if (_hideWanted && now - lastMoveMs > HOLD_MS + SHOW_WINDOW_MS) _hideWanted = false;
-
-                if (_hideWanted && !_blankActive && _lastSprite != null) ApplyBlankCursors();
-                else if (!_hideWanted && _blankActive) RestoreIfBlank();
+                if (_hideWanted != wasHidden) _hideChanged.Set();
 
                 bool shouldDraw = fastEnough || _hideWanted;
                 if (shouldDraw)
@@ -1512,15 +1998,26 @@ namespace ShakeCursor
                     if (!timerHigh) { timeBeginPeriod(1); timerHigh = true; }
                     if (now - lastFrameMs >= _frameGapMs)
                     {
-                        int targetSize = Math.Max(_baseCursorSize, _liveCursorSize);
-                        Sprite sp = _blankActive ? _lastSprite : GetSprite(ci.hCursor, targetSize);
+                        int targetSize = Math.Max(_monCursorSize, _liveCursorSize);
+                        Sprite sp = _blankActive ? _lastSprite : GetSprite(_curHandle, targetSize);
                         if (sp != null)
                         {
                             _lastSprite = sp;
-                            if (RenderFrame(sp, localPts, np, now, path))
+                            if (!_blankActive && _pictureOf != _curHandle)
                             {
+                                _pictureOf = _curHandle;
+                                _hideChanged.Set();
+                            }
+                            if (RenderFrame(sp, targetSize, _localPts, np, now, path))
+                            {
+                                _drawFailed = false;
                                 lastFrameMs = now;
                                 trimmed = false;
+                            }
+                            else
+                            {
+                                _drawFailed = true;
+                                if (_hideWanted) { _hideWanted = false; _hideChanged.Set(); }
                             }
                         }
                     }
@@ -1535,31 +2032,14 @@ namespace ShakeCursor
 
             if (timerHigh) timeEndPeriod(1);
             HideOverlay();
-            RestoreIfBlank();
-            ReleaseCanvas();
+            TrimMemory();
             if (_memDc != IntPtr.Zero) { DeleteDC(_memDc); _memDc = IntPtr.Zero; }
             if (_overlayForm != null) { _overlayForm.Dispose(); _overlayForm = null; _overlayHwnd = IntPtr.Zero; }
         }
 
-        private void ApplyBlankCursors()
+        private void UpdateMonitorMetrics(int x, int y)
         {
-            byte[] andMask = new byte[128];
-            byte[] xorMask = new byte[128];
-            for (int i = 0; i < 128; i++) andMask[i] = 0xFF;
-
-            _blankActive = true;
-            _config.CursorsModified = true;
-            _config.Save();
-            for (int i = 0; i < HideIds.Length; i++)
-            {
-                IntPtr c = CreateCursor(IntPtr.Zero, 0, 0, 32, 32, andMask, xorMask);
-                if (c != IntPtr.Zero && !SetSystemCursor(c, HideIds[i])) DestroyCursor(c);
-            }
-        }
-
-        private void UpdateMonitorMetrics()
-        {
-            int size = 32;
+            int baseSize = 32;
             try
             {
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Cursors"))
@@ -1570,15 +2050,38 @@ namespace ShakeCursor
                         if (val != null)
                         {
                             int s = Convert.ToInt32(val);
-                            if (s >= 32 && s <= 256) size = s;
+                            if (s >= 32 && s <= 256) baseSize = s;
                         }
                     }
                 }
             }
             catch { }
-            _baseCursorSize = size;
-            _frameGapMs = 6;
-            _pxPerCm = 38.0;
+            _monCursorSize = baseSize;
+
+            POINT pt = new POINT { x = x, y = y };
+            IntPtr hMon = MonitorFromPoint(pt, 2); // MONITOR_DEFAULTTONEAREST
+            MONITORINFOEX mi = new MONITORINFOEX();
+            mi.cbSize = Marshal.SizeOf(typeof(MONITORINFOEX));
+            if (GetMonitorInfoW(hMon, ref mi))
+            {
+                _monRect = mi.rcMonitor;
+                _monMeasured = true;
+                IntPtr dc = CreateDCW("DISPLAY", mi.szDevice, null, IntPtr.Zero);
+                if (dc != IntPtr.Zero)
+                {
+                    int mm = GetDeviceCaps(dc, 4);   // HORZSIZE
+                    int px = GetDeviceCaps(dc, 8);   // HORZRES
+                    int hz = GetDeviceCaps(dc, 116); // VREFRESH
+                    int dpi = GetDeviceCaps(dc, 88); // LOGPIXELSX
+                    DeleteDC(dc);
+
+                    if (mm >= 150 && mm <= 2500 && px >= 320) _pxPerCm = px / (mm / 10.0);
+                    else _pxPerCm = Math.Max(20.0, dpi / 2.54);
+
+                    int rate = hz > 1 ? hz : 60;
+                    _frameGapMs = Math.Max(3, 500 / rate);
+                }
+            }
         }
 
         private Sprite GetSprite(IntPtr hCursor, int size)
@@ -1588,28 +2091,96 @@ namespace ShakeCursor
             {
                 if (_sprites[i].Handle == hCursor && _sprites[i].W == clamped) return _sprites[i];
             }
+            if (_blankActive) return _lastSprite;
+
             Sprite sp = GrabSprite(hCursor, clamped);
+            if (sp != null && _blankActive) return _lastSprite; // Blanking began mid-grab; discard
+
             if (sp != null)
             {
-                if (_sprites.Count >= 24) _sprites.Clear();
+                if (_sprites.Count >= MAX_SPRITES) _sprites.Clear();
                 _sprites.Add(sp);
             }
             return sp;
         }
 
-        private Sprite GrabSprite(IntPtr hCursor, int size)
+        private IntPtr LoadCursorAtSize(IntPtr h, int size)
         {
-            ICONINFO ii = new ICONINFO();
-            if (!GetIconInfo(hCursor, out ii)) return null;
+            for (int i = 0; i < StdIds.Length; i++)
+            {
+                if (LoadCursorW(IntPtr.Zero, (IntPtr)StdIds[i]) != h) continue;
+                IntPtr loaded = IntPtr.Zero;
+                try
+                {
+                    using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Cursors"))
+                    {
+                        if (key != null)
+                        {
+                            object val = key.GetValue(StdNames[i]);
+                            if (val != null)
+                            {
+                                string path = Environment.ExpandEnvironmentVariables(val.ToString().Trim());
+                                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                                    loaded = LoadImageFile(IntPtr.Zero, path, 2, size, size, 0x00000010);
+                            }
+                        }
+                    }
+                }
+                catch { }
+                if (loaded == IntPtr.Zero) loaded = LoadImageId(IntPtr.Zero, (IntPtr)StdIds[i], 2, size, size, 0);
+                if (loaded != IntPtr.Zero) return loaded;
+                break;
+            }
+            return CopyImage(h, 2, size, size, 0);
+        }
+
+        private bool GetCursorDimensions(IntPtr h, out int w, out int ht, out int hx, out int hy)
+        {
+            w = ht = hx = hy = 0;
+            ICONINFO ii;
+            if (!GetIconInfo(h, out ii)) return false;
+            BITMAP_INFO bm = new BITMAP_INFO();
+            IntPtr hbm = ii.hbmColor != IntPtr.Zero ? ii.hbmColor : ii.hbmMask;
+            bool ok = hbm != IntPtr.Zero && GetObjectW(hbm, Marshal.SizeOf(typeof(BITMAP_INFO)), out bm) > 0;
+            if (ok)
+            {
+                w = bm.bmWidth;
+                ht = ii.hbmColor != IntPtr.Zero ? bm.bmHeight : bm.bmHeight / 2;
+                hx = ii.xHotspot;
+                hy = ii.yHotspot;
+            }
             if (ii.hbmColor != IntPtr.Zero) DeleteObject(ii.hbmColor);
             if (ii.hbmMask != IntPtr.Zero) DeleteObject(ii.hbmMask);
+            return ok && w > 0 && ht > 0;
+        }
 
-            int w = size, h = size, n = w * h;
+        private Sprite GrabSprite(IntPtr hCursor, int size)
+        {
+            int w, ht, hx, hy;
+            if (!GetCursorDimensions(hCursor, out w, out ht, out hx, out hy)) return null;
 
+            IntPtr sized = (w != size) ? LoadCursorAtSize(hCursor, size) : IntPtr.Zero;
+            IntPtr useH = hCursor;
+            if (sized != IntPtr.Zero)
+            {
+                int sw, sht, shx, shy;
+                if (GetCursorDimensions(sized, out sw, out sht, out shx, out shy))
+                {
+                    useH = sized; w = sw; ht = sht; hx = shx; hy = shy;
+                }
+            }
+
+            if (w <= 0 || ht <= 0 || w > 128 || ht > 128)
+            {
+                if (sized != IntPtr.Zero) DestroyCursor(sized);
+                return null;
+            }
+
+            int n = w * ht;
             BITMAPINFO bi = new BITMAPINFO();
             bi.bmiHeader.biSize = Marshal.SizeOf(typeof(BITMAPINFOHEADER));
             bi.bmiHeader.biWidth = w;
-            bi.bmiHeader.biHeight = -h;
+            bi.bmiHeader.biHeight = -ht;
             bi.bmiHeader.biPlanes = 1;
             bi.bmiHeader.biBitCount = 32;
             bi.bmiHeader.biCompression = 0;
@@ -1617,24 +2188,32 @@ namespace ShakeCursor
             IntPtr bits;
             IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
             IntPtr dib = CreateDIBSection(dc, ref bi, 0, out bits, IntPtr.Zero, 0);
-            if (dib == IntPtr.Zero) { if (dc != IntPtr.Zero) DeleteDC(dc); return null; }
+            if (dib == IntPtr.Zero)
+            {
+                if (dc != IntPtr.Zero) DeleteDC(dc);
+                if (sized != IntPtr.Zero) DestroyCursor(sized);
+                return null;
+            }
 
             IntPtr old = SelectObject(dc, dib);
             int[] onBlack = new int[n];
             int[] onWhite = new int[n];
 
             Marshal.Copy(onBlack, 0, bits, n);
-            DrawIconEx(dc, 0, 0, hCursor, w, h, 0, IntPtr.Zero, 3);
+            DrawIconEx(dc, 0, 0, useH, w, ht, 0, IntPtr.Zero, 3);
+            GdiFlush();
             Marshal.Copy(bits, onBlack, 0, n);
 
             for (int i = 0; i < n; i++) onWhite[i] = unchecked((int)0xFFFFFFFF);
             Marshal.Copy(onWhite, 0, bits, n);
-            DrawIconEx(dc, 0, 0, hCursor, w, h, 0, IntPtr.Zero, 3);
+            DrawIconEx(dc, 0, 0, useH, w, ht, 0, IntPtr.Zero, 3);
+            GdiFlush();
             Marshal.Copy(bits, onWhite, 0, n);
 
             SelectObject(dc, old);
             DeleteObject(dib);
             DeleteDC(dc);
+            if (sized != IntPtr.Zero) DestroyCursor(sized);
 
             int[] px = new int[n];
             bool any = false;
@@ -1655,22 +2234,162 @@ namespace ShakeCursor
             }
             if (!any) return null;
 
-            int[] start = new int[h], end = new int[h];
+            return new Sprite { Handle = hCursor, Id = ++_nextSpriteId, W = w, H = ht, Hx = hx, Hy = hy, Px = px };
+        }
+
+        // Smoothly resizes cursor sprite on the fly (keeps blur synced to live enlarged/shrinking cursor)
+        private void EnsureResizedPic(Sprite sp, int w, int h)
+        {
+            if (_pic != null && _picId == sp.Id && _picW == w && _picH == h) return;
+
+            int n = w * h;
+            if (_pic == null || _pic.Length != n) _pic = new int[n];
+            if (_spanStart == null || _spanStart.Length != h) _spanStart = new int[h];
+            if (_spanEnd == null || _spanEnd.Length != h) _spanEnd = new int[h];
+            _picId = sp.Id; _picW = w; _picH = h;
+
+            if (w == sp.W && h == sp.H)
+            {
+                Array.Copy(sp.Px, _pic, n);
+            }
+            else if (sp.W > w)
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    int y0 = y * sp.H / h;
+                    int y1 = (y + 1) * sp.H / h;
+                    if (y1 <= y0) y1 = y0 + 1;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int x0 = x * sp.W / w;
+                        int x1 = (x + 1) * sp.W / w;
+                        if (x1 <= x0) x1 = x0 + 1;
+                        int c0 = 0, c1 = 0, c2 = 0, c3 = 0, cnt = 0;
+                        for (int yy = y0; yy < y1; yy++)
+                        {
+                            int row = yy * sp.W;
+                            for (int xx = x0; xx < x1; xx++)
+                            {
+                                uint p = (uint)sp.Px[row + xx];
+                                c0 += (int)(p & 255);
+                                c1 += (int)((p >> 8) & 255);
+                                c2 += (int)((p >> 16) & 255);
+                                c3 += (int)((p >> 24) & 255);
+                                cnt++;
+                            }
+                        }
+                        _pic[y * w + x] = ((c3 / cnt) << 24) | ((c2 / cnt) << 16) | ((c1 / cnt) << 8) | (c0 / cnt);
+                    }
+                }
+            }
+            else
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    float fy = (y + 0.5f) * sp.H / h - 0.5f;
+                    if (fy < 0f) fy = 0f;
+                    int y0 = (int)fy;
+                    int y1 = (y0 + 1 < sp.H) ? y0 + 1 : y0;
+                    float ay = fy - y0;
+                    for (int x = 0; x < w; x++)
+                    {
+                        float fx = (x + 0.5f) * sp.W / w - 0.5f;
+                        if (fx < 0f) fx = 0f;
+                        int x0 = (int)fx;
+                        int x1 = (x0 + 1 < sp.W) ? x0 + 1 : x0;
+                        float ax = fx - x0;
+
+                        float w00 = (1f - ax) * (1f - ay);
+                        float w10 = ax * (1f - ay);
+                        float w01 = (1f - ax) * ay;
+                        float w11 = ax * ay;
+
+                        uint p00 = (uint)sp.Px[y0 * sp.W + x0];
+                        uint p10 = (uint)sp.Px[y0 * sp.W + x1];
+                        uint p01 = (uint)sp.Px[y1 * sp.W + x0];
+                        uint p11 = (uint)sp.Px[y1 * sp.W + x1];
+
+                        int b = (int)((p00 & 255) * w00 + (p10 & 255) * w10 + (p01 & 255) * w01 + (p11 & 255) * w11 + 0.5f);
+                        int g = (int)(((p00 >> 8) & 255) * w00 + ((p10 >> 8) & 255) * w10 + ((p01 >> 8) & 255) * w01 + ((p11 >> 8) & 255) * w11 + 0.5f);
+                        int r = (int)(((p00 >> 16) & 255) * w00 + ((p10 >> 16) & 255) * w10 + ((p01 >> 16) & 255) * w01 + ((p11 >> 16) & 255) * w11 + 0.5f);
+                        int a = (int)(((p00 >> 24) & 255) * w00 + ((p10 >> 24) & 255) * w10 + ((p01 >> 24) & 255) * w01 + ((p11 >> 24) & 255) * w11 + 0.5f);
+                        _pic[y * w + x] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+
             for (int y = 0; y < h; y++)
             {
                 int a = 0, b = w, row = y * w;
-                while (a < w && px[row + a] == 0) a++;
-                while (b > a && px[row + b - 1] == 0) b--;
-                start[y] = a; end[y] = b;
+                while (a < w && _pic[row + a] == 0) a++;
+                while (b > a && _pic[row + b - 1] == 0) b--;
+                _spanStart[y] = a;
+                _spanEnd[y] = b;
             }
-
-            return new Sprite { Handle = hCursor, W = w, H = h, Hx = ii.xHotspot, Hy = ii.yHotspot, Px = px, SpanStart = start, SpanEnd = end };
         }
 
-        private bool RenderFrame(Sprite sp, Sample[] pts, int np, long now, double totalPath)
+        private void WipeInked()
+        {
+            if (_scratch == null || _inked.Right <= _inked.Left || _inked.Bottom <= _inked.Top) return;
+            int top = Math.Max(0, _inked.Top);
+            int bottom = Math.Min(_canvasH, _inked.Bottom);
+            int left = Math.Max(0, _inked.Left);
+            int width = Math.Min(_canvasW, _inked.Right) - left;
+            if (width <= 0) { _inked = new RECT(); return; }
+            for (int r = top; r < bottom; r++)
+            {
+                Array.Clear(_scratch, r * _canvasW + left, width);
+            }
+            _inked = new RECT();
+        }
+
+        private bool PushLayeredUpdate(bool useDirty, RECT dirty)
+        {
+            POINT dst = new POINT { x = _winRect.Left, y = _winRect.Top };
+            POINT src = new POINT { x = 0, y = 0 };
+            SIZE size = new SIZE { cx = _winRect.Right - _winRect.Left, cy = _winRect.Bottom - _winRect.Top };
+            BLENDFUNCTION bf = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+
+            Marshal.StructureToPtr(dst, _pDst, false);
+            Marshal.StructureToPtr(src, _pSrc, false);
+            Marshal.StructureToPtr(size, _pSize, false);
+            Marshal.StructureToPtr(bf, _pBlend, false);
+            if (useDirty) Marshal.StructureToPtr(dirty, _pDirty, false);
+
+            IntPtr screenDc = GetDC(IntPtr.Zero);
+            UPDATELAYEREDWINDOWINFO ulwi = new UPDATELAYEREDWINDOWINFO
+            {
+                cbSize = Marshal.SizeOf(typeof(UPDATELAYEREDWINDOWINFO)),
+                hdcDst = screenDc,
+                pptDst = _pDst,
+                psize = _pSize,
+                hdcSrc = _memDc,
+                pptSrc = _pSrc,
+                crKey = 0,
+                pblend = _pBlend,
+                dwFlags = 2, // ULW_ALPHA
+                prcDirty = useDirty ? _pDirty : IntPtr.Zero
+            };
+
+            bool ok = UpdateLayeredWindowIndirect(_overlayHwnd, ref ulwi);
+            if (!ok)
+            {
+                ok = UpdateLayeredWindow(_overlayHwnd, screenDc, ref dst, ref size, _memDc, ref src, 0, ref bf, 2);
+            }
+            ReleaseDC(IntPtr.Zero, screenDc);
+            return ok;
+        }
+
+        private bool RenderFrame(Sprite sp, int targetSize, Sample[] pts, int np, long now, double totalPath)
         {
             Sample last = pts[np - 1];
-            int sw = sp.W, sh = sp.H, hx = sp.Hx, hy = sp.Hy;
+            double scale = (double)targetSize / sp.W;
+            int sw = targetSize;
+            int sh = Math.Max(1, (int)Math.Round(sp.H * scale));
+            int hx = (int)Math.Round(sp.Hx * scale);
+            int hy = (int)Math.Round(sp.Hy * scale);
+
+            EnsureResizedPic(sp, sw, sh);
 
             int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
             for (int i = 0; i < np; i++)
@@ -1690,15 +2409,15 @@ namespace ShakeCursor
             double peak = _config.BlurTrailOpacity / 100.0;
             double trail = _config.BlurTrailMs;
 
-            List<CopyItem> copies = new List<CopyItem>(96);
-            for (int i = 1; i < np && copies.Count < 200; i++)
+            int copyCount = 0;
+            for (int i = 1; i < np && copyCount < COPY_BUF; i++)
             {
                 Sample a = pts[i - 1], b = pts[i];
                 double dx = b.x - a.x, dy = b.y - a.y, d = Math.Sqrt(dx * dx + dy * dy);
                 if (d < 0.5) continue;
                 int k = (int)(d / step);
                 if (k < 1) k = 1;
-                for (int c = 0; c < k && copies.Count < 200; c++)
+                for (int c = 0; c < k && copyCount < COPY_BUF; c++)
                 {
                     double t = (double)c / k;
                     double age = (now - (a.t + (b.t - a.t) * t)) / trail;
@@ -1708,63 +2427,81 @@ namespace ShakeCursor
                     double overlap = cover / step;
                     double alpha = overlap > 1.0 ? 1.0 - Math.Pow(1.0 - target, 1.0 / overlap) : target;
                     if (alpha * 255.0 < 0.5) continue;
-                    copies.Add(new CopyItem
-                    {
-                        x = (int)Math.Round(a.x + dx * t) - hx - minX,
-                        y = (int)Math.Round(a.y + dy * t) - hy - minY,
-                        a = alpha > 1.0 ? 1.0f : (float)alpha
-                    });
+                    _copies[copyCount].x = (int)Math.Round(a.x + dx * t) - hx - minX;
+                    _copies[copyCount].y = (int)Math.Round(a.y + dy * t) - hy - minY;
+                    _copies[copyCount].a = alpha > 1.0 ? 1.0f : (float)alpha;
+                    copyCount++;
                 }
             }
-            if (copies.Count == 0) return false;
+            if (copyCount == 0) return false;
 
             bool needPlace = !_winPlaced || _dib == IntPtr.Zero ||
                              minX < _winRect.Left || minY < _winRect.Top ||
                              maxX > _winRect.Right || maxY > _winRect.Bottom;
 
+            RECT oldInked = _inked;
+
             if (needPlace)
             {
-                int pad = 160;
-                int wx = Math.Min(minX, last.x - pad);
-                int wy = Math.Min(minY, last.y - pad);
-                int wr = Math.Max(maxX, last.x + pad);
-                int wb = Math.Max(maxY, last.y + pad);
+                int hw = _monMeasured ? (_monRect.Right - _monRect.Left) / 4 : 280;
+                int hh = _monMeasured ? (_monRect.Bottom - _monRect.Top) / 4 : 180;
+                int wx = Math.Min(minX, last.x - hw);
+                int wy = Math.Min(minY, last.y - hh);
+                int wr = Math.Max(maxX, last.x + hw);
+                int wb = Math.Max(maxY, last.y + hh);
+
+                // Force a 1px size delta on reposition so DWM applies move + image atomically
+                if (_winPlaced && (wr - wx) == (_winRect.Right - _winRect.Left) && (wb - wy) == (_winRect.Bottom - _winRect.Top))
+                    wr++;
+
                 _winRect = new RECT { Left = wx, Top = wy, Right = wr, Bottom = wb };
                 EnsureCanvas(wr - wx, wb - wy);
                 if (_dib == IntPtr.Zero) return false;
                 _winPlaced = true;
+                oldInked = new RECT { Left = 0, Top = 0, Right = wr - wx, Bottom = wb - wy };
             }
+
+            WipeInked();
 
             int winW = _winRect.Right - _winRect.Left;
             int winH = _winRect.Bottom - _winRect.Top;
-            Array.Clear(_scratch, 0, _canvasW * _canvasH);
-
             int baseOx = minX - _winRect.Left;
             int baseOy = minY - _winRect.Top;
 
-            for (int i = 0; i < copies.Count; i++)
+            for (int i = 0; i < copyCount; i++)
             {
-                int a = (int)(copies[i].a * 255f + 0.5f);
+                int a = (int)(_copies[i].a * 255f + 0.5f);
                 if (a <= 0) continue;
-                int ox = baseOx + copies[i].x;
-                int oy = baseOy + copies[i].y;
+                int ox = baseOx + _copies[i].x;
+                int oy = baseOy + _copies[i].y;
                 if (ox < 0 || oy < 0 || ox + sw > winW || oy + sh > winH) continue;
-                BlendSprite(sp, a, ox, oy);
+                BlendPic(a, ox, oy);
             }
 
-            Marshal.Copy(_scratch, 0, _dibBits, _canvasW * _canvasH);
+            _inked = new RECT { Left = baseOx, Top = baseOy, Right = baseOx + bw, Bottom = baseOy + bh };
+            RECT dirty = UnionRectLocal(oldInked, _inked);
+            dirty.Left = Math.Max(0, dirty.Left);
+            dirty.Top = Math.Max(0, dirty.Top);
+            dirty.Right = Math.Min(winW, dirty.Right);
+            dirty.Bottom = Math.Min(winH, dirty.Bottom);
+
+            if (needPlace)
+            {
+                Marshal.Copy(_scratch, 0, _dibBits, _canvasW * _canvasH);
+            }
+            else if (dirty.Bottom > dirty.Top)
+            {
+                int startIdx = dirty.Top * _canvasW;
+                int count = (dirty.Bottom - dirty.Top) * _canvasW;
+                IntPtr dstPtr = new IntPtr(_dibBits.ToInt64() + (long)startIdx * 4L);
+                Marshal.Copy(_scratch, startIdx, dstPtr, count);
+            }
             GdiFlush();
 
-            POINT dst = new POINT { x = _winRect.Left, y = _winRect.Top };
-            POINT src = new POINT { x = 0, y = 0 };
-            SIZE size = new SIZE { cx = winW, cy = winH };
-            BLENDFUNCTION bf = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-
-            IntPtr screenDc = GetDC(IntPtr.Zero);
-            bool ok = UpdateLayeredWindow(_overlayHwnd, screenDc, ref dst, ref size, _memDc, ref src, 0, ref bf, 2);
-            ReleaseDC(IntPtr.Zero, screenDc);
+            bool ok = PushLayeredUpdate(!needPlace, dirty);
             if (!ok)
             {
+                _winPlaced = false;
                 HideOverlay();
                 return false;
             }
@@ -1777,18 +2514,31 @@ namespace ShakeCursor
             return true;
         }
 
-        private void BlendSprite(Sprite sp, int alpha, int ox, int oy)
+        private static RECT UnionRectLocal(RECT a, RECT b)
+        {
+            if (a.Right <= a.Left || a.Bottom <= a.Top) return b;
+            if (b.Right <= b.Left || b.Bottom <= b.Top) return a;
+            return new RECT
+            {
+                Left = Math.Min(a.Left, b.Left),
+                Top = Math.Min(a.Top, b.Top),
+                Right = Math.Max(a.Right, b.Right),
+                Bottom = Math.Max(a.Bottom, b.Bottom)
+            };
+        }
+
+        private void BlendPic(int alpha, int ox, int oy)
         {
             uint k = (uint)alpha + 1;
-            int sw = sp.W;
-            for (int y = 0; y < sp.H; y++)
+            int sw = _picW;
+            for (int y = 0; y < _picH; y++)
             {
                 int dstRow = (oy + y) * _canvasW + ox;
                 int srcRow = y * sw;
-                int sx = sp.SpanStart[y], ex = sp.SpanEnd[y];
+                int sx = _spanStart[y], ex = _spanEnd[y];
                 for (int x = sx; x < ex; x++)
                 {
-                    uint s = (uint)sp.Px[srcRow + x];
+                    uint s = (uint)_pic[srcRow + x];
                     if (s == 0) continue;
                     s = (((s & 0xFF00FF) * k >> 8) & 0xFF00FF) | (((s >> 8) & 0xFF00FF) * k & 0xFF00FF00);
                     uint inv = 256 - (s >> 24);
@@ -1819,11 +2569,27 @@ namespace ShakeCursor
             _canvasW = nw;
             _canvasH = nh;
             _scratch = new int[nw * nh];
+            _inked = new RECT();
+        }
+
+        // Shrink hidden layered window to 1x1 so DWM drops its backing surface memory
+        private void ShrinkOverlay()
+        {
+            if (!_winPlaced || _dib == IntPtr.Zero || _shown || _overlayHwnd == IntPtr.Zero) return;
+            WipeInked();
+            if (_scratch != null && _scratch.Length > 0)
+            {
+                _scratch[0] = 0;
+                Marshal.Copy(_scratch, 0, _dibBits, 1);
+                GdiFlush();
+            }
+            _winRect.Right = _winRect.Left + 1;
+            _winRect.Bottom = _winRect.Top + 1;
+            if (!PushLayeredUpdate(false, new RECT())) _winPlaced = false;
         }
 
         private void ReleaseCanvas()
         {
-            HideOverlay();
             if (_dib != IntPtr.Zero)
             {
                 SelectObject(_memDc, _dibOld);
@@ -1832,21 +2598,33 @@ namespace ShakeCursor
             }
             _canvasW = 0; _canvasH = 0;
             _scratch = null;
+            _inked = new RECT();
             _winPlaced = false;
+        }
+
+        private void TrimMemory()
+        {
+            HideOverlay();
+            ShrinkOverlay();
+            ReleaseCanvas();
+            _pic = null; _spanStart = null; _spanEnd = null; _picId = 0;
+            if (!_blankActive)
+            {
+                _sprites.Clear();
+                _lastSprite = null;
+                _pictureOf = IntPtr.Zero;
+            }
+            GC.Collect(0, GCCollectionMode.Optimized);
+            SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
         }
 
         private void HideOverlay()
         {
             if (_overlayHwnd != IntPtr.Zero && _shown)
             {
-                ShowWindow(_overlayHwnd, 0); // SW_HIDE synchronous
+                ShowWindow(_overlayHwnd, 0); // SW_HIDE
                 _shown = false;
             }
-        }
-
-        private static IntPtr DefaultWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
-        {
-            return DefWindowProcW(hWnd, msg, wParam, lParam);
         }
 
         [StructLayout(LayoutKind.Sequential)] private struct POINT { public int x, y; }
@@ -1858,7 +2636,10 @@ namespace ShakeCursor
         [StructLayout(LayoutKind.Sequential)] private struct BLENDFUNCTION { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
         [StructLayout(LayoutKind.Sequential)] private struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
         [StructLayout(LayoutKind.Sequential)] private struct BITMAPINFO { public BITMAPINFOHEADER bmiHeader; public int bmiColors; }
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct WNDCLASS { public uint style; public IntPtr lpfnWndProc; public int cbClsExtra, cbWndExtra; public IntPtr hInstance, hIcon, hCursor, hbrBackground; public string lpszMenuName, lpszClassName; }
+        [StructLayout(LayoutKind.Sequential)] private struct BITMAP_INFO { public int bmType, bmWidth, bmHeight, bmWidthBytes; public ushort bmPlanes, bmBitsPixel; public IntPtr bmBits; }
+        [StructLayout(LayoutKind.Sequential)] private struct PROCESS_POWER_THROTTLING_STATE { public uint Version, ControlMask, StateMask; }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct MONITORINFOEX { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice; }
+        [StructLayout(LayoutKind.Sequential)] private struct UPDATELAYEREDWINDOWINFO { public int cbSize; public IntPtr hdcDst, pptDst, psize, hdcSrc, pptSrc; public uint crKey; public IntPtr pblend; public uint dwFlags; public IntPtr prcDirty; }
 
         [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint uPeriod);
         [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint uPeriod);
@@ -1868,35 +2649,52 @@ namespace ShakeCursor
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT lpPoint);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+        [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT Point);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr hObject);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+        [DllImport("user32.dll")] private static extern int GetSystemMetrics(int nIndex);
+        [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFOEX lpmi);
         [DllImport("user32.dll")] private static extern bool GetCursorInfo(ref CURSORINFO pci);
         [DllImport("user32.dll")] private static extern bool GetIconInfo(IntPtr hIcon, out ICONINFO piconinfo);
         [DllImport("user32.dll")] private static extern bool DrawIconEx(IntPtr hdc, int xLeft, int yTop, IntPtr hIcon, int cxWidth, int cyHeight, int istepIfAniCur, IntPtr hbrFlickerFreeDraw, int diFlags);
         [DllImport("user32.dll")] private static extern IntPtr CreateCursor(IntPtr hInst, int xHotSpot, int yHotSpot, int nWidth, int nHeight, byte[] pvANDPlane, byte[] pvXORPlane);
         [DllImport("user32.dll")] private static extern bool SetSystemCursor(IntPtr hcur, uint id);
         [DllImport("user32.dll")] private static extern bool DestroyCursor(IntPtr hCursor);
+        [DllImport("user32.dll")] private static extern IntPtr CopyImage(IntPtr hImage, uint uType, int cxDesired, int cyDesired, uint fuFlags);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadCursorW(IntPtr hInstance, IntPtr lpCursorName);
+        [DllImport("user32.dll", EntryPoint = "LoadImageW", CharSet = CharSet.Unicode)] private static extern IntPtr LoadImageFile(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+        [DllImport("user32.dll", EntryPoint = "LoadImageW", CharSet = CharSet.Unicode)] private static extern IntPtr LoadImageId(IntPtr hInst, IntPtr lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern ushort RegisterClassW(ref WNDCLASS lpWndClass);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool UnregisterClassW(string lpClassName, IntPtr hInstance);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateWindowExW(uint dwExStyle, string lpClassName, string lpWindowName, uint dwStyle, int x, int y, int nWidth, int nHeight, IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
-        [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hWnd);
-        [DllImport("user32.dll")] private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
         [DllImport("user32.dll")] private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pptSrc, uint crKey, ref BLENDFUNCTION pblend, uint dwFlags);
+        [DllImport("user32.dll")] private static extern bool UpdateLayeredWindowIndirect(IntPtr hwnd, ref UPDATELAYEREDWINDOWINFO pULWInfo);
+        [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateDCW(string lpszDriver, string lpszDevice, string lpszOutput, IntPtr lpInitData);
+        [DllImport("gdi32.dll")] private static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
+        [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern int GetObjectW(IntPtr hgdiobj, int cbBuffer, out BITMAP_INFO lpvObject);
         [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
         [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr hdc);
         [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFO pbmi, uint iUsage, out IntPtr ppvBits, IntPtr hSection, uint dwOffset);
         [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
         [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr hObject);
         [DllImport("gdi32.dll")] private static extern bool GdiFlush();
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string lpModuleName);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetProcessInformation(IntPtr hProcess, int ProcessInformationClass, ref PROCESS_POWER_THROTTLING_STATE ProcessInformation, uint ProcessInformationSize);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
     }
 
-    public class SettingsForm : Form
+    public class SettingsForm : Form, IMessageFilter
     {
         private AppConfig _config;
         private Action _onPreview;
-        private Action _onTogglePause;
-        private Func<bool> _isPausedGetter;
+        private Action _onToggleShakePause;
+        private Action _onTogglePauseAll;
+        private Func<bool> _isShakePausedGetter;
+        private Func<bool> _isAllPausedGetter;
 
         private ToolTip _toolTip;
         private bool _darkMode;
@@ -1906,32 +2704,55 @@ namespace ShakeCursor
         private bool _navExpanded = true;
         private string _activePage = "Home";
 
-        // Smooth animations (sidebar collapse & page slide-in)
         private System.Windows.Forms.Timer _navAnimTimer;
         private int _navStartW = 216, _navTargetW = 216;
         private long _navStartTick = 0;
 
         private System.Windows.Forms.Timer _pageAnimTimer;
         private long _pageAnimStartTick = 0;
-        private Panel _animatingPage = null;
+        private FluentScrollPanel _animatingPage = null;
         private int _navPillStartY = 58, _navPillTargetY = 58, _navPillCurrentY = 58;
 
         private SidebarPanel _sidebar;
-
-        private class SidebarPanel : Panel
-        {
-            public SidebarPanel()
-            {
-                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-            }
-        }
         private FluentNavButton _btnToggleNav;
         private Dictionary<string, FluentNavButton> _navButtons = new Dictionary<string, FluentNavButton>();
         private Panel _contentHost;
         private Panel _centerShell;
-        private Dictionary<string, Panel> _pages = new Dictionary<string, Panel>();
-        private Label _lblPageTitle;
+        private Dictionary<string, FluentScrollPanel> _pages = new Dictionary<string, FluentScrollPanel>();
+        private FluentTitleLabel _lblPageTitle;
         private PillBadge _pageBadge;
+        private LinkLabel _lnkRepo;
+
+        private class FluentTitleLabel : Control
+        {
+            public FluentTitleLabel()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+                Font = new Font("Segoe UI", 18F, FontStyle.Bold);
+                Height = 38;
+            }
+            public override string Text
+            {
+                get { return base.Text; }
+                set { base.Text = value; UpdateWidth(); Invalidate(); }
+            }
+            public int TextPixelWidth { get; private set; }
+            private void UpdateWidth()
+            {
+                using (Graphics g = CreateGraphics())
+                {
+                    SizeF sz = g.MeasureString(Text ?? "", Font);
+                    TextPixelWidth = (int)Math.Ceiling(sz.Width);
+                    Width = Math.Max(120, TextPixelWidth + 8);
+                }
+            }
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.Clear(BackColor);
+                TextRenderer.DrawText(g, Text ?? "", Font, new Rectangle(0, 2, Width, Height), ForeColor, TextFormatFlags.Left | TextFormatFlags.Top);
+            }
+        }
 
         private UpdateStatusControl _homeUpdateStatus;
         private UpdateStatusControl _settingsUpdateStatus;
@@ -1962,12 +2783,22 @@ namespace ShakeCursor
 
         private static bool _hasShownEightShakePrompt = false;
 
-        public SettingsForm(AppConfig config, Action onPreview, Action onTogglePause, Func<bool> isPausedGetter)
+        private class SidebarPanel : Panel
+        {
+            public SidebarPanel()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            }
+        }
+
+        public SettingsForm(AppConfig config, Action onPreview, Action onToggleShakePause, Action onTogglePauseAll, Func<bool> isShakePausedGetter, Func<bool> isAllPausedGetter)
         {
             _config = config;
             _onPreview = onPreview;
-            _onTogglePause = onTogglePause;
-            _isPausedGetter = isPausedGetter;
+            _onToggleShakePause = onToggleShakePause;
+            _onTogglePauseAll = onTogglePauseAll;
+            _isShakePausedGetter = isShakePausedGetter;
+            _isAllPausedGetter = isAllPausedGetter;
             _darkMode = ThemeHelper.ResolveDarkMode(_config.ThemeMode);
 
             _saveTimer = new System.Windows.Forms.Timer { Interval = 350 };
@@ -1996,19 +2827,65 @@ namespace ShakeCursor
             SwitchPage("Home");
             LayoutCenterShell();
 
+            Application.AddMessageFilter(this);
             SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        }
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg == 0x020A && Visible && ActiveForm == this) // WM_MOUSEWHEEL
+            {
+                Point screenPt = Cursor.Position;
+                Control hovered = FindControlAtScreenPoint(this, screenPt);
+                if (hovered is FluentSlider) return false; // Preserve 1-step wheel on Shake Reversals & sliders
+
+                FluentScrollPanel activeScroll;
+                if (_pages.TryGetValue(_activePage, out activeScroll) && activeScroll.Visible && activeScroll.IsScrollable)
+                {
+                    Rectangle r = activeScroll.RectangleToScreen(activeScroll.ClientRectangle);
+                    if (r.Contains(screenPt))
+                    {
+                        int delta = (short)((long)m.WParam >> 16);
+                        activeScroll.ScrollBy(delta > 0 ? -52 : 52);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static Control FindControlAtScreenPoint(Control root, Point screenPt)
+        {
+            Control curr = root;
+            while (curr != null)
+            {
+                Point local = curr.PointToClient(screenPt);
+                Control child = curr.GetChildAtPoint(local, GetChildAtPointSkip.Invisible);
+                if (child == null) break;
+                curr = child;
+            }
+            return curr;
         }
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            ThemeHelper.ApplyWindowBackdrop(Handle, _darkMode, _darkMode);
+            ThemeHelper.ApplyWindowBackdrop(Handle, _darkMode);
         }
 
         private void BuildLayout()
         {
             _sidebar = new SidebarPanel { Dock = DockStyle.Left, Width = 216 };
             _sidebar.Paint += OnSidebarPaint;
+            _sidebar.Resize += delegate
+            {
+                if (_navButtons.ContainsKey(_activePage))
+                {
+                    _navPillTargetY = _navButtons[_activePage].Top;
+                    if (!_pageAnimTimer.Enabled) _navPillCurrentY = _navPillTargetY;
+                    _sidebar.Invalidate();
+                }
+            };
             Controls.Add(_sidebar);
 
             _btnToggleNav = new FluentNavButton { IconGlyph = "\u2630", LabelText = "", Compact = true, Location = new Point(8, 10), Size = new Size(40, 34) };
@@ -2051,7 +2928,7 @@ namespace ShakeCursor
             Panel header = new Panel { Dock = DockStyle.Top, Height = 48 };
             _centerShell.Controls.Add(header);
 
-            _lblPageTitle = new Label { Font = new Font("Segoe UI", 18F, FontStyle.Bold), Location = new Point(0, 4), AutoSize = true };
+            _lblPageTitle = new FluentTitleLabel { Location = new Point(0, 4), Size = new Size(340, 38) };
             header.Controls.Add(_lblPageTitle);
 
             _pageBadge = new PillBadge("Experimental") { Location = new Point(250, 12), Visible = false };
@@ -2063,19 +2940,27 @@ namespace ShakeCursor
 
             _btnReset = CreateButton("Reset Defaults", 0, 8, 118, 32, false);
             _btnReset.Click += OnResetClick;
+            _toolTip.SetToolTip(_btnReset, "Resets the current page (or all settings on Home/Settings/About).");
             footer.Controls.Add(_btnReset);
 
             _btnPreview = CreateButton("Test Size", 126, 8, 92, 32, false);
             _btnPreview.Click += delegate { if (_onPreview != null) _onPreview(); };
+            _toolTip.SetToolTip(_btnPreview, "Preview enlarged cursor size for 1.5 seconds.");
             footer.Controls.Add(_btnPreview);
 
-            _btnPause = CreateButton("Pause", 226, 8, 92, 32, false);
-            _btnPause.Click += delegate { if (_onTogglePause != null) _onTogglePause(); RefreshPauseState(); };
+            _btnPause = CreateButton("Pause All", 226, 8, 100, 32, false);
+            _btnPause.Click += delegate { if (_onTogglePauseAll != null) _onTogglePauseAll(); RefreshPauseState(); };
+            _toolTip.SetToolTip(_btnPause, "Pause or resume both Shake-to-Locate and Pointer Motion Blur.");
             footer.Controls.Add(_btnPause);
 
             _btnHide = CreateButton("Hide to Tray", footer.Width - 124, 8, 124, 32, true);
             _btnHide.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            _btnHide.Click += delegate { FlushPendingSave(); Hide(); };
+            _btnHide.Click += delegate
+            {
+                FlushPendingSave();
+                Hide();
+                SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
+            };
             footer.Controls.Add(_btnHide);
 
             BuildHomePage();
@@ -2111,6 +2996,8 @@ namespace ShakeCursor
                 _dashRightCards[i].Left = halfW + 14;
                 _dashRightCards[i].Width = cardW - halfW - 14;
             }
+
+            foreach (KeyValuePair<string, FluentScrollPanel> kv in _pages) kv.Value.SyncScrollMetrics();
         }
 
         private FluentButton CreateButton(string text, int x, int y, int w, int h, bool accent)
@@ -2153,12 +3040,13 @@ namespace ShakeCursor
                 if (kv.Value.Dock == DockStyle.None) kv.Value.Width = Math.Max(40, newW - 16);
                 kv.Value.Invalidate();
             }
+            _sidebar.Invalidate();
             LayoutCenterShell();
         }
 
-        private Panel CreatePageContainer()
+        private FluentScrollPanel CreatePageContainer()
         {
-            Panel p = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Visible = false };
+            FluentScrollPanel p = new FluentScrollPanel { Dock = DockStyle.Fill, Visible = false };
             _centerShell.Controls.Add(p);
             p.BringToFront();
             return p;
@@ -2167,7 +3055,7 @@ namespace ShakeCursor
         private void SwitchPage(string page)
         {
             _activePage = page;
-            foreach (KeyValuePair<string, Panel> kv in _pages) kv.Value.Visible = (kv.Key == page);
+            foreach (KeyValuePair<string, FluentScrollPanel> kv in _pages) kv.Value.Visible = (kv.Key == page);
 
             if (page == "Home") _lblPageTitle.Text = "ShakeCursor Settings  v" + AppInfo.Version;
             else if (page == "Shake") _lblPageTitle.Text = "Shake Detection";
@@ -2176,7 +3064,7 @@ namespace ShakeCursor
             else if (page == "About") _lblPageTitle.Text = "About";
 
             _pageBadge.Visible = (page == "Effects");
-            if (_pageBadge.Visible) _pageBadge.Location = new Point(_lblPageTitle.Right + 12, 12);
+            if (_pageBadge.Visible) _pageBadge.Location = new Point(_lblPageTitle.Left + _lblPageTitle.TextPixelWidth + 10, 12);
 
             foreach (KeyValuePair<string, FluentNavButton> kv in _navButtons)
             {
@@ -2193,7 +3081,7 @@ namespace ShakeCursor
             if (_pages.ContainsKey(page))
             {
                 _animatingPage = _pages[page];
-                _animatingPage.Padding = new Padding(0, 16, 0, 0);
+                _animatingPage.SetSlideOffset(16);
                 _pageAnimStartTick = Stopwatch.GetTimestamp();
                 _pageAnimTimer.Start();
             }
@@ -2205,12 +3093,15 @@ namespace ShakeCursor
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             int w = Math.Max(40, _sidebar.Width - 16);
-            Rectangle bgRect = new Rectangle(8, _navPillCurrentY, w, 36);
+            int h = (_activePage == "About") ? 38 : 36;
+            int y = (_activePage == "About") ? _navPillCurrentY + 2 : _navPillCurrentY;
+
+            Rectangle bgRect = new Rectangle(8, y, w, h);
             using (GraphicsPath bp = ThemeHelper.CreateRoundedRect(bgRect, 6))
             using (SolidBrush br = new SolidBrush(ThemeHelper.GetNavActiveColor(_darkMode)))
                 g.FillPath(br, bp);
 
-            Rectangle pill = new Rectangle(10, _navPillCurrentY + 10, 3, 16);
+            Rectangle pill = new Rectangle(10, y + (h - 16) / 2, 3, 16);
             using (GraphicsPath pp = ThemeHelper.CreateRoundedRect(pill, 2))
             using (SolidBrush br = new SolidBrush(ThemeHelper.GetAccentColor(_darkMode)))
                 g.FillPath(br, pp);
@@ -2223,7 +3114,7 @@ namespace ShakeCursor
             double t = elapsedMs / 180.0;
             if (t >= 1.0)
             {
-                _animatingPage.Padding = new Padding(0);
+                _animatingPage.SetSlideOffset(0);
                 _navPillCurrentY = _navPillTargetY;
                 _sidebar.Invalidate();
                 _pageAnimTimer.Stop();
@@ -2232,7 +3123,7 @@ namespace ShakeCursor
             {
                 double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
                 int padTop = (int)Math.Round(16.0 * (1.0 - ease));
-                _animatingPage.Padding = new Padding(0, padTop, 0, 0);
+                _animatingPage.SetSlideOffset(padTop);
                 _navPillCurrentY = _navPillStartY + (int)Math.Round((_navPillTargetY - _navPillStartY) * ease);
                 _sidebar.Invalidate();
             }
@@ -2240,8 +3131,9 @@ namespace ShakeCursor
 
         private void BuildHomePage()
         {
-            Panel p = CreatePageContainer();
-            _pages["Home"] = p;
+            FluentScrollPanel page = CreatePageContainer();
+            _pages["Home"] = page;
+            Panel p = page.ContentPanel;
 
             FluentCard updateCard = AddCard(p, 0, 580, 74);
             _homeUpdateStatus = new UpdateStatusControl { Location = new Point(16, 15), Size = new Size(400, 44) };
@@ -2257,6 +3149,7 @@ namespace ShakeCursor
             AddDashboardCard(p, "\u23F8", "Fullscreen Auto-Pause", "Enabled", 0, 182, true, out _lblHomeFsStatus, delegate { SwitchPage("Settings"); });
             Label dummy;
             AddDashboardCard(p, "\u2699", "Settings & Theme", "Configure", 296, 182, false, out dummy, delegate { SwitchPage("Settings"); });
+            page.SetContentHeight(276);
         }
 
         private void AddDashboardCard(Panel parent, string icon, string title, string status, int x, int y, bool isLeft, out Label statusLabel, EventHandler onClick)
@@ -2290,8 +3183,9 @@ namespace ShakeCursor
 
         private void BuildShakePage()
         {
-            Panel p = CreatePageContainer();
-            _pages["Shake"] = p;
+            FluentScrollPanel page = CreatePageContainer();
+            _pages["Shake"] = page;
+            Panel p = page.ContentPanel;
 
             int y = 0;
             y = AddToggleCard(p, "\u2316", "Enable Shake-to-Locate", "Temporarily enlarge the cursor when shaking your mouse.", "Master switch for ShakeCursor enlargement (synced with tray Pause/Resume).", y, out _tglShakeEnabled);
@@ -2301,12 +3195,14 @@ namespace ShakeCursor
             y = AddSliderCard(p, "\u21C4", "Shake Reversals", "Direction flips needed before enlargement.", "Number of quick direction reversals (2 to 8). Mouse wheel steps by 1.", 2, 8, 1, 1, y, out _trkReversals, out _valReversals);
             y = AddSliderCard(p, "\u23F1", "Shake Detection Window", "Total time allowed to finish the shake.", "Time window (0.10 s to 1.50 s) to finish reversals.", 100, 1500, 50, 50, y, out _trkWindow, out _valWindow);
             y = AddSliderCard(p, "\u231B", "Shrink-Back Delay", "How long enlarged cursor stays after stopping.", "Hold duration (0.0 s to 3.0 s) before shrinking back.", 0, 3000, 250, 100, y, out _trkDelay, out _valDelay);
+            page.SetContentHeight(y + 12);
         }
 
         private void BuildEffectsPage()
         {
-            Panel p = CreatePageContainer();
-            _pages["Effects"] = p;
+            FluentScrollPanel page = CreatePageContainer();
+            _pages["Effects"] = page;
+            Panel p = page.ContentPanel;
 
             int y = 0;
             y = AddToggleCard(p, "\u2728", "Enable Pointer Motion Blur", "Draws fading afterimages of your cursor during fast movement.", "Turns on the standalone click-through layered overlay.", y, out _tglBlurEnabled);
@@ -2315,12 +3211,14 @@ namespace ShakeCursor
             y = AddSliderCard(p, "\u26A1", "Minimum Blur Speed", "Hand speed required before the blur trail appears.", "Minimum speed (0 to 50 cm/s). Default: 20 cm/s.", 0, 50, 5, 1, y, out _trkBlurDrawSpeed, out _valBlurDrawSpeed);
             y = AddToggleCard(p, "\u25CC", "Hide the real cursor when moving very fast", "Swaps the real pointer for an invisible cursor during very fast flicks.", "Restores automatically as soon as your hand slows or stops.", y, out _tglBlurHideFast);
             y = AddSliderCard(p, "\u27A4", "Hide Above Speed", "Speed threshold to hide the real cursor.", "Speed in cm/s (20 to 300). Default: 20 cm/s.", 20, 300, 10, 5, y, out _trkBlurHideSpeed, out _valBlurHideSpeed);
+            page.SetContentHeight(y + 12);
         }
 
         private void BuildSettingsPage()
         {
-            Panel p = CreatePageContainer();
-            _pages["Settings"] = p;
+            FluentScrollPanel page = CreatePageContainer();
+            _pages["Settings"] = page;
+            Panel p = page.ContentPanel;
 
             int y = 0;
             y = AddToggleCard(p, "\u23F8", "Pause in fullscreen apps", "Automatically ignores shakes and blur in fullscreen games or videos.", "Uses SHQueryUserNotificationState to detect fullscreen apps.", y, out _tglAutoPauseFs);
@@ -2346,22 +3244,25 @@ namespace ShakeCursor
             _btnCheckUpdate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _btnCheckUpdate.Click += OnCheckUpdateClick;
             updCard.Controls.Add(_btnCheckUpdate);
+            page.SetContentHeight(y + 88);
         }
 
         private void BuildAboutPage()
         {
-            Panel p = CreatePageContainer();
-            _pages["About"] = p;
+            FluentScrollPanel page = CreatePageContainer();
+            _pages["About"] = page;
+            Panel p = page.ContentPanel;
 
-            FluentCard card = AddCard(p, 0, 580, 168);
+            FluentCard card = AddCard(p, 0, 580, 182);
             Label l1 = new Label { Text = "ShakeCursor", Font = new Font("Segoe UI", 15F, FontStyle.Bold), Location = new Point(20, 18), Size = new Size(300, 30) };
-            Label l2 = new Label { Text = "Version " + AppInfo.Version + "  •  Single-file C# (.NET Framework 4.x)", Font = new Font("Segoe UI", 9F), Location = new Point(20, 50), Size = new Size(460, 20) };
-            Label l3 = new Label { Text = "Idea & Design: Aneek (Aneek1234)\nPointer Motion Blur inspired by sidlikesgrapess\nCoded with Gemini", Font = new Font("Segoe UI", 9.2F), Location = new Point(20, 78), Size = new Size(510, 54) };
-            LinkLabel lnk = new LinkLabel { Text = AppInfo.RepoUrl, Location = new Point(20, 136), Size = new Size(380, 20) };
-            lnk.LinkClicked += delegate { try { Process.Start(AppInfo.RepoUrl); } catch { } };
+            Label l2 = new Label { Text = "Version " + AppInfo.Version + "  •  Built from a single C# source file (.NET Framework 4.x)", Font = new Font("Segoe UI", 9F), Location = new Point(20, 50), Size = new Size(510, 20) };
+            Label l3 = new Label { Text = "Idea & Design: Aneek (Aneek1234)\nPointer Motion Blur inspired by sidlikesgrapess\nCoded with Gemini", Font = new Font("Segoe UI", 9.2F), Location = new Point(20, 80), Size = new Size(510, 56) };
+            _lnkRepo = new LinkLabel { Text = AppInfo.RepoUrl, Location = new Point(20, 144), Size = new Size(380, 20) };
+            _lnkRepo.LinkClicked += delegate { try { Process.Start(AppInfo.RepoUrl); } catch { } };
 
-            card.Controls.Add(l1); card.Controls.Add(l2); card.Controls.Add(l3); card.Controls.Add(lnk);
+            card.Controls.Add(l1); card.Controls.Add(l2); card.Controls.Add(l3); card.Controls.Add(_lnkRepo);
             _titleLabels.Add(l1); _descLabels.Add(l2); _titleLabels.Add(l3);
+            page.SetContentHeight(200);
         }
 
         private FluentCard AddCard(Panel parent, int topY, int width, int height)
@@ -2418,8 +3319,8 @@ namespace ShakeCursor
         private void SyncFromConfig()
         {
             _isSyncing = true;
-            bool paused = _isPausedGetter != null && _isPausedGetter();
-            _tglShakeEnabled.SetCheckedImmediate(!paused);
+            bool shakePaused = _isShakePausedGetter != null && _isShakePausedGetter();
+            _tglShakeEnabled.SetCheckedImmediate(!shakePaused);
             _trkSize.Value = _config.EnlargedSize;
             _trkDistance.Value = _config.MinStrokePx;
             _trkVelocity.Value = _config.MinVelocityPxPerSec;
@@ -2461,8 +3362,8 @@ namespace ShakeCursor
         private void UpdateHomeSummaries()
         {
             if (_lblHomeShakeStatus == null) return;
-            bool paused = _isPausedGetter != null && _isPausedGetter();
-            _lblHomeShakeStatus.Text = paused ? "Paused" : "Enabled  •  " + _config.EnlargedSize + " px";
+            bool shakePaused = _isShakePausedGetter != null && _isShakePausedGetter();
+            _lblHomeShakeStatus.Text = shakePaused ? "Paused" : "Enabled  •  " + _config.EnlargedSize + " px";
             _lblHomeBlurStatus.Text = _config.MotionBlurEnabled ? "Enabled  •  " + _config.BlurTrailOpacity + "%" : "Disabled";
             _lblHomeFsStatus.Text = _config.AutoPauseFullscreen ? "Enabled" : "Disabled";
         }
@@ -2480,9 +3381,9 @@ namespace ShakeCursor
             if (_isSyncing) return;
             if (sender == _tglShakeEnabled)
             {
-                bool paused = _isPausedGetter != null && _isPausedGetter();
-                if (_tglShakeEnabled.Checked == paused && _onTogglePause != null)
-                    _onTogglePause();
+                bool shakePaused = _isShakePausedGetter != null && _isShakePausedGetter();
+                if (_tglShakeEnabled.Checked == shakePaused && _onToggleShakePause != null)
+                    _onToggleShakePause();
                 RefreshPauseState();
                 return;
             }
@@ -2491,7 +3392,7 @@ namespace ShakeCursor
             _config.AutoPauseFullscreen = _tglAutoPauseFs.Checked;
             _config.AutoCheckUpdates = _tglAutoUpdate.Checked;
             _config.Save();
-            UpdateHomeSummaries();
+            RefreshPauseState();
         }
 
         private void OnSliderChanged(object sender, EventArgs e)
@@ -2558,9 +3459,22 @@ namespace ShakeCursor
             BackColor = bg;
             ForeColor = fg;
             _sidebar.BackColor = side;
+            _sidebar.Invalidate();
             _contentHost.BackColor = bg;
             _centerShell.BackColor = bg;
+            _lblPageTitle.BackColor = bg;
             _lblPageTitle.ForeColor = fg;
+            _lblPageTitle.Invalidate();
+            Opacity = 1.0;
+            if (_lnkRepo != null)
+            {
+                Color linkCol = _darkMode ? Color.FromArgb(72, 206, 255) : Color.FromArgb(0, 118, 194);
+                _lnkRepo.LinkColor = linkCol;
+                _lnkRepo.VisitedLinkColor = linkCol;
+                _lnkRepo.ActiveLinkColor = ControlPaint.Light(linkCol, 0.25f);
+            }
+
+            foreach (KeyValuePair<string, FluentScrollPanel> kv in _pages) kv.Value.ApplyTheme(_darkMode);
 
             _btnToggleNav.DarkMode = _darkMode; _btnToggleNav.Invalidate();
             foreach (KeyValuePair<string, FluentNavButton> kv in _navButtons) { kv.Value.DarkMode = _darkMode; kv.Value.Invalidate(); }
@@ -2578,23 +3492,24 @@ namespace ShakeCursor
 
             _cmbTheme.DarkMode = _darkMode; _cmbTheme.Invalidate();
             RefreshPauseState();
-            if (IsHandleCreated) ThemeHelper.ApplyWindowBackdrop(Handle, _darkMode, _darkMode);
+            if (IsHandleCreated) ThemeHelper.ApplyWindowBackdrop(Handle, _darkMode);
         }
 
         public void RefreshPauseState()
         {
-            if (_btnPause == null || _isPausedGetter == null) return;
-            bool paused = _isPausedGetter();
-            _btnPause.Text = paused ? "Resume" : "Pause";
-            _btnPause.CustomForeColor = paused ? (_darkMode ? Color.FromArgb(255, 110, 100) : Color.FromArgb(180, 40, 40)) : Color.Empty;
+            if (_btnPause == null || _isAllPausedGetter == null) return;
+            bool allPaused = _isAllPausedGetter();
+            bool shakePaused = _isShakePausedGetter != null && _isShakePausedGetter();
+
+            _btnPause.Text = allPaused ? "Resume All" : "Pause All";
+            _btnPause.CustomForeColor = allPaused ? (_darkMode ? Color.FromArgb(255, 110, 100) : Color.FromArgb(180, 40, 40)) : Color.Empty;
             _btnPause.Invalidate();
 
-            if (_tglShakeEnabled != null)
-            {
-                _isSyncing = true;
-                _tglShakeEnabled.SetCheckedImmediate(!paused);
-                _isSyncing = false;
-            }
+            _isSyncing = true;
+            if (_tglShakeEnabled != null) _tglShakeEnabled.SetCheckedImmediate(!shakePaused);
+            if (_tglBlurEnabled != null) _tglBlurEnabled.SetCheckedImmediate(_config.MotionBlurEnabled);
+            _isSyncing = false;
+
             UpdateHomeSummaries();
         }
 
@@ -2660,6 +3575,7 @@ namespace ShakeCursor
             if (disposing)
             {
                 FlushPendingSave();
+                Application.RemoveMessageFilter(this);
                 SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
                 if (_saveTimer != null) { _saveTimer.Dispose(); _saveTimer = null; }
                 if (_navAnimTimer != null) { _navAnimTimer.Dispose(); _navAnimTimer = null; }
@@ -2675,6 +3591,9 @@ namespace ShakeCursor
             base.OnFormClosed(e);
             Application.Exit();
         }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
     }
 
     public class ShakeCursorContext : ApplicationContext
@@ -2682,13 +3601,16 @@ namespace ShakeCursor
         private AppConfig _config = new AppConfig();
         private SettingsForm _settingsForm;
         private MotionBlurEngine _blurEngine;
+        private readonly object _cursorApiLock = new object();
 
         private NotifyIcon _trayIcon;
         private ContextMenuStrip _trayMenu;
         private ToolStripMenuItem _menuPause, _menuPauseBlur, _menuAutoPauseFs, _menuStartup;
         private Icon _activeIcon, _pausedIcon;
 
-        private bool _isPaused = false;
+        private bool _isShakePaused = false;
+        private bool _wasShakeActiveBeforePauseAll = true;
+        private bool _wasBlurActiveBeforePauseAll = false;
         private SynchronizationContext _uiSyncContext;
 
         private const int WH_MOUSE_LL = 14;
@@ -2709,7 +3631,7 @@ namespace ShakeCursor
 
         private int _lastX = -1, _lastY = -1, _lastDirX = 0, _strokeStartX = -1, _shakeCount = 0;
         private long _strokeStartTick = 0, _windowStartTick = 0, _lastMoveTick = 0, _previewHoldUntilTick = 0;
-        private int _currentSize = 32;
+        private volatile int _currentSize = 32;
 
         private System.Windows.Forms.Timer _resetTimer, _animTimer;
         private int _animStep = 0, _animStartSize = 32, _animTargetSize = 32;
@@ -2730,7 +3652,7 @@ namespace ShakeCursor
             _currentSize = _config.DefaultSize;
             LoadCursorPaths();
 
-            _blurEngine = new MotionBlurEngine(_config);
+            _blurEngine = new MotionBlurEngine(_config, _cursorApiLock, RestoreActiveCursorSizeLocked);
             _blurEngine.SetLiveCursorSize(_currentSize);
             _blurEngine.Start();
 
@@ -2747,6 +3669,25 @@ namespace ShakeCursor
 
             if (openSettingsOnStart) ShowSettings();
             if (_config.AutoCheckUpdates) CheckUpdatesSilently();
+        }
+
+        // Called by MotionBlurEngine.HideLoop under _cursorApiLock when unblanking
+        private void RestoreActiveCursorSizeLocked()
+        {
+            int size = _currentSize;
+            if (size <= _config.DefaultSize)
+            {
+                SystemParametersInfoW(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
+                SetCursorsModifiedFlag(false);
+                return;
+            }
+
+            if (!_pathsLoaded) LoadCursorPaths();
+            foreach (KeyValuePair<uint, string> kv in _cursorPaths)
+            {
+                IntPtr hCur = LoadImageW(IntPtr.Zero, kv.Value, IMAGE_CURSOR, size, size, LR_LOADFROMFILE);
+                if (hCur != IntPtr.Zero && !SetSystemCursor(hCur, kv.Key)) DestroyCursor(hCur);
+            }
         }
 
         private void CheckUpdatesSilently()
@@ -2773,19 +3714,21 @@ namespace ShakeCursor
             _trayMenu = new ContextMenuStrip();
             _trayMenu.Opening += delegate
             {
-                _menuPause.Text = _isPaused ? "Resume Shake Detection" : "Pause Shake Detection";
+                _menuPause.Text = _isShakePaused ? "Resume Shake Detection" : "Pause Shake Detection";
                 _menuPauseBlur.Text = _config.MotionBlurEnabled ? "Pause Pointer Motion Blur" : "Resume Pointer Motion Blur";
                 _menuAutoPauseFs.Checked = _config.AutoPauseFullscreen;
                 _menuStartup.Checked = AppConfig.IsStartupEnabled();
             };
 
-            _menuPause = new ToolStripMenuItem("Pause Shake Detection", null, delegate { TogglePause(); });
+            _menuPause = new ToolStripMenuItem("Pause Shake Detection", null, delegate { ToggleShakePause(); });
             _trayMenu.Items.Add(_menuPause);
 
             _menuPauseBlur = new ToolStripMenuItem("Pause Pointer Motion Blur", null, delegate
             {
                 _config.MotionBlurEnabled = !_config.MotionBlurEnabled;
                 _config.Save();
+                if (_blurEngine != null) _blurEngine.Wake();
+                UpdateTrayStatus();
                 if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.RefreshPauseState();
             });
             _trayMenu.Items.Add(_menuPauseBlur);
@@ -2810,6 +3753,17 @@ namespace ShakeCursor
 
             _trayIcon = new NotifyIcon { Icon = _activeIcon, Text = "ShakeCursor (Active)", ContextMenuStrip = _trayMenu, Visible = true };
             _trayIcon.DoubleClick += delegate { ShowSettings(); };
+            UpdateTrayStatus();
+        }
+
+        private void UpdateTrayStatus()
+        {
+            if (_trayIcon == null) return;
+            bool allPaused = IsAllPaused();
+            _trayIcon.Icon = allPaused ? _pausedIcon : _activeIcon;
+            if (allPaused) _trayIcon.Text = "ShakeCursor (Paused)";
+            else if (_isShakePaused && _config.MotionBlurEnabled) _trayIcon.Text = "ShakeCursor (Motion Blur Only)";
+            else _trayIcon.Text = "ShakeCursor (Active)";
         }
 
         private static Icon CreateCursorTrayIcon(bool paused)
@@ -2863,31 +3817,55 @@ namespace ShakeCursor
             }
         }
 
-        private void TogglePause()
+        private void SetShakePaused(bool paused)
         {
-            _isPaused = !_isPaused;
+            _isShakePaused = paused;
             _shakeCount = 0; _lastDirX = 0; _previewHoldUntilTick = 0;
-
-            if (_isPaused)
+            if (_isShakePaused)
             {
                 _resetTimer.Stop(); _animTimer.Stop();
                 ApplyCursorSize(_config.DefaultSize);
-                _trayIcon.Icon = _pausedIcon; _trayIcon.Text = "ShakeCursor (Paused)";
             }
-            else
-            {
-                _trayIcon.Icon = _activeIcon; _trayIcon.Text = "ShakeCursor (Active)";
-            }
+            UpdateTrayStatus();
+        }
+
+        private void ToggleShakePause()
+        {
+            SetShakePaused(!_isShakePaused);
             if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.RefreshPauseState();
         }
 
-        private bool IsPaused() { return _isPaused; }
+        private bool IsShakePaused() { return _isShakePaused; }
+        private bool IsAllPaused() { return _isShakePaused && !_config.MotionBlurEnabled; }
+
+        private void TogglePauseAll()
+        {
+            if (!IsAllPaused())
+            {
+                _wasShakeActiveBeforePauseAll = !_isShakePaused;
+                _wasBlurActiveBeforePauseAll = _config.MotionBlurEnabled;
+                SetShakePaused(true);
+                _config.MotionBlurEnabled = false;
+                _config.Save();
+                if (_blurEngine != null) _blurEngine.Wake();
+            }
+            else
+            {
+                bool restoreShake = _wasShakeActiveBeforePauseAll || !_wasBlurActiveBeforePauseAll;
+                SetShakePaused(!restoreShake);
+                _config.MotionBlurEnabled = _wasBlurActiveBeforePauseAll;
+                _config.Save();
+                if (_blurEngine != null) _blurEngine.Wake();
+            }
+            UpdateTrayStatus();
+            if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.RefreshPauseState();
+        }
 
         private void ShowSettings()
         {
             if (_settingsForm == null || _settingsForm.IsDisposed)
             {
-                _settingsForm = new SettingsForm(_config, TriggerPreview, TogglePause, IsPaused);
+                _settingsForm = new SettingsForm(_config, TriggerPreview, ToggleShakePause, TogglePauseAll, IsShakePaused, IsAllPaused);
                 if (_activeIcon != null) _settingsForm.Icon = _activeIcon;
             }
             _settingsForm.RefreshPauseState();
@@ -2921,24 +3899,29 @@ namespace ShakeCursor
         private void ApplyCursorSize(int size)
         {
             if (size == _currentSize) return;
-            if (size <= _config.DefaultSize)
+            lock (_cursorApiLock)
             {
-                SystemParametersInfoW(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
-                _currentSize = _config.DefaultSize;
+                _currentSize = size;
                 if (_blurEngine != null) _blurEngine.SetLiveCursorSize(_currentSize);
-                SetCursorsModifiedFlag(false);
-                SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
-                return;
+
+                // If motion blur is actively hiding the real cursor mid-flick, let HideLoop restore the new size on slow-down
+                if (_blurEngine != null && _blurEngine.IsBlankActive) return;
+
+                if (size <= _config.DefaultSize)
+                {
+                    SystemParametersInfoW(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
+                    SetCursorsModifiedFlag(false);
+                    SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
+                    return;
+                }
+                if (!_pathsLoaded) LoadCursorPaths();
+                if (!_config.CursorsModified) SetCursorsModifiedFlag(true);
+                foreach (KeyValuePair<uint, string> kv in _cursorPaths)
+                {
+                    IntPtr hCur = LoadImageW(IntPtr.Zero, kv.Value, IMAGE_CURSOR, size, size, LR_LOADFROMFILE);
+                    if (hCur != IntPtr.Zero && !SetSystemCursor(hCur, kv.Key)) DestroyCursor(hCur);
+                }
             }
-            if (!_pathsLoaded) LoadCursorPaths();
-            if (!_config.CursorsModified) SetCursorsModifiedFlag(true);
-            foreach (KeyValuePair<uint, string> kv in _cursorPaths)
-            {
-                IntPtr hCur = LoadImageW(IntPtr.Zero, kv.Value, IMAGE_CURSOR, size, size, LR_LOADFROMFILE);
-                if (hCur != IntPtr.Zero && !SetSystemCursor(hCur, kv.Key)) DestroyCursor(hCur);
-            }
-            _currentSize = size;
-            if (_blurEngine != null) _blurEngine.SetLiveCursorSize(_currentSize);
         }
 
         private void StartScaleAnimation(int targetSize)
@@ -2959,7 +3942,7 @@ namespace ShakeCursor
 
         private void TriggerEnlarge()
         {
-            if (_isPaused) return;
+            if (_isShakePaused) return;
             if (_config.AutoPauseFullscreen && FullscreenHelper.IsFullscreenAppActive()) { _shakeCount = 0; return; }
             _previewHoldUntilTick = 0;
             StartScaleAnimation(_config.EnlargedSize);
@@ -2969,7 +3952,7 @@ namespace ShakeCursor
 
         private void TriggerPreview()
         {
-            if (_isPaused) return;
+            if (_isShakePaused) return;
             long now = Stopwatch.GetTimestamp();
             _previewHoldUntilTick = now + (long)(Stopwatch.Frequency * (AppConfig.TestPreviewHoldMs / 1000.0));
             _lastMoveTick = now;
@@ -2996,7 +3979,7 @@ namespace ShakeCursor
                 MSLLHOOKSTRUCT hs = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
                 int x = hs.pt.x, y = hs.pt.y;
                 if (_blurEngine != null) _blurEngine.PushMouseSample(x, y);
-                if (_isPaused) return CallNextHookEx(_hookId, nCode, wParam, lParam);
+                if (_isShakePaused) return CallNextHookEx(_hookId, nCode, wParam, lParam);
 
                 long now = Stopwatch.GetTimestamp();
                 if (_lastX != -1)
