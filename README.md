@@ -1,6 +1,6 @@
 # ShakeCursor
 
-A lightweight, zero-dependency, macOS-style **Shake-to-Locate** and **Pointer Motion Blur** utility for Windows—built in **4,099 lines of code inside a single C# file** (`.NET Framework 4.x`). Two full cursor features plus a complete Fluent Design Settings UI, all compiled from one self-contained source file with zero external DLLs.
+A lightweight, zero-dependency, macOS-style **Shake-to-Locate** and **Pointer Motion Blur** utility for Windows—built in **4,130 lines of code inside a single C# file** (`.NET Framework 4.x`). Two full cursor features plus a complete Fluent Design Settings UI, all compiled from one self-contained source file with zero external DLLs.
 
 > **Current Release:** `v1.3.5`
 >
