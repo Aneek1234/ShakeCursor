@@ -21,14 +21,14 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Lightweight macOS-style Shake-to-Locate cursor utility for Windows")]
 [assembly: AssemblyProduct("ShakeCursor")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Aneek")]
-[assembly: AssemblyVersion("1.3.5.0")]
-[assembly: AssemblyFileVersion("1.3.5.0")]
+[assembly: AssemblyVersion("1.3.6.0")]
+[assembly: AssemblyFileVersion("1.3.6.0")]
 
 namespace ShakeCursor
 {
     public static class AppInfo
     {
-        public const string Version = "1.3.5";
+        public const string Version = "1.3.6";
         public const string RepoUrl = "https://github.com/Aneek1234/ShakeCursor";
         public const string ReleasesPageUrl = "https://github.com/Aneek1234/ShakeCursor/releases/latest";
     }
@@ -80,9 +80,14 @@ namespace ShakeCursor
 
         public static bool ResolveDarkMode(string themeMode)
         {
-            if (themeMode == "Dark") return true;
+            if (themeMode == "Dark" || themeMode == "AMOLED") return true;
             if (themeMode == "Light") return false;
             return IsDarkMode();
+        }
+
+        public static bool IsAmoledMode(string themeMode)
+        {
+            return themeMode == "AMOLED";
         }
 
         public static bool IsDarkMode()
@@ -136,33 +141,39 @@ namespace ShakeCursor
             catch { }
         }
 
-        public static Color GetBackColor(bool dark)
+        public static Color GetBackColor(bool dark, bool amoled = false)
         {
+            if (amoled) return Color.FromArgb(0, 0, 0);
             return dark ? Color.FromArgb(24, 25, 28) : Color.FromArgb(243, 244, 247);
         }
 
-        public static Color GetSidebarColor(bool dark)
+        public static Color GetSidebarColor(bool dark, bool amoled = false)
         {
+            if (amoled) return Color.FromArgb(8, 8, 10);
             return dark ? Color.FromArgb(18, 19, 22) : Color.FromArgb(228, 231, 238);
         }
 
-        public static Color GetCardColor(bool dark)
+        public static Color GetCardColor(bool dark, bool amoled = false)
         {
+            if (amoled) return Color.FromArgb(14, 14, 17);
             return dark ? Color.FromArgb(35, 37, 42) : Color.FromArgb(255, 255, 255);
         }
 
-        public static Color GetCardBorderColor(bool dark)
+        public static Color GetCardBorderColor(bool dark, bool amoled = false)
         {
+            if (amoled) return Color.FromArgb(38, 40, 46);
             return dark ? Color.FromArgb(58, 60, 66) : Color.FromArgb(214, 218, 226);
         }
 
-        public static Color GetNavHoverColor(bool dark)
+        public static Color GetNavHoverColor(bool dark, bool amoled = false)
         {
+            if (amoled) return Color.FromArgb(24, 25, 30);
             return dark ? Color.FromArgb(46, 48, 54) : Color.FromArgb(215, 219, 228);
         }
 
-        public static Color GetNavActiveColor(bool dark)
+        public static Color GetNavActiveColor(bool dark, bool amoled = false)
         {
+            if (amoled) return Color.FromArgb(30, 32, 38);
             return dark ? Color.FromArgb(52, 54, 62) : Color.FromArgb(196, 202, 214);
         }
 
@@ -201,18 +212,21 @@ namespace ShakeCursor
             return dark ? Color.FromArgb(96, 175, 255) : Color.FromArgb(0, 103, 192);
         }
 
-        public static Color GetButtonBackColor(bool dark)
+        public static Color GetButtonBackColor(bool dark, bool amoled = false)
         {
+            if (amoled) return Color.FromArgb(22, 23, 27);
             return dark ? Color.FromArgb(50, 52, 58) : Color.FromArgb(255, 255, 255);
         }
 
-        public static Color GetButtonHoverColor(bool dark)
+        public static Color GetButtonHoverColor(bool dark, bool amoled = false)
         {
+            if (amoled) return Color.FromArgb(34, 36, 42);
             return dark ? Color.FromArgb(60, 63, 71) : Color.FromArgb(240, 243, 248);
         }
 
-        public static Color GetButtonBorderColor(bool dark)
+        public static Color GetButtonBorderColor(bool dark, bool amoled = false)
         {
+            if (amoled) return Color.FromArgb(48, 50, 58);
             return dark ? Color.FromArgb(72, 75, 84) : Color.FromArgb(200, 205, 214);
         }
 
@@ -366,6 +380,7 @@ namespace ShakeCursor
         public bool AutoCheckUpdates = true;
         public bool AutoPauseFullscreen = true;
         public bool CursorsModified = false;
+        public bool HasShownAmoledPromo = false;
         public string ThemeMode = "System";
 
         // Pointer Motion Blur defaults
@@ -496,6 +511,7 @@ namespace ShakeCursor
                     "AutoCheckUpdates=" + (AutoCheckUpdates ? "1" : "0"),
                     "AutoPauseFullscreen=" + (AutoPauseFullscreen ? "1" : "0"),
                     "CursorsModified=" + (CursorsModified ? "1" : "0"),
+                    "HasShownAmoledPromo=" + (HasShownAmoledPromo ? "1" : "0"),
                     "ThemeMode=" + ThemeMode,
                     "MotionBlurEnabled=" + (MotionBlurEnabled ? "1" : "0"),
                     "BlurTrailOpacity=" + BlurTrailOpacity,
@@ -525,7 +541,7 @@ namespace ShakeCursor
 
                     if (key == "ThemeMode")
                     {
-                        if (val == "System" || val == "Light" || val == "Dark") ThemeMode = val;
+                        if (val == "System" || val == "Light" || val == "Dark" || val == "AMOLED") ThemeMode = val;
                         continue;
                     }
 
@@ -541,12 +557,13 @@ namespace ShakeCursor
                     else if (key == "AutoCheckUpdates") AutoCheckUpdates = parsed != 0;
                     else if (key == "AutoPauseFullscreen") AutoPauseFullscreen = parsed != 0;
                     else if (key == "CursorsModified") CursorsModified = parsed != 0;
+                    else if (key == "HasShownAmoledPromo") HasShownAmoledPromo = parsed != 0;
                     else if (key == "MotionBlurEnabled") MotionBlurEnabled = parsed != 0;
                     else if (key == "BlurTrailOpacity") BlurTrailOpacity = Clamp(parsed, 1, 100);
                     else if (key == "BlurTrailMs") BlurTrailMs = Clamp(parsed, 10, 150);
                     else if (key == "BlurDrawSpeedCm") BlurDrawSpeedCm = Clamp(parsed, 0, 50);
                     else if (key == "BlurHideWhenFast") BlurHideWhenFast = parsed != 0;
-                    else if (key == "BlurHideSpeedCm") BlurHideSpeedCm = Clamp(parsed, 20, 300);
+                    else if (key == "BlurHideSpeedCm") BlurHideSpeedCm = Clamp(parsed, 0, 300);
                 }
             }
             catch { }
@@ -564,6 +581,7 @@ namespace ShakeCursor
     public class FluentScrollBar : Control
     {
         public bool DarkMode = true;
+        public bool AmoledMode = false;
         private int _viewport = 100;
         private int _content = 100;
         private int _value = 0;
@@ -664,7 +682,7 @@ namespace ShakeCursor
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (SolidBrush bg = new SolidBrush(ThemeHelper.GetBackColor(DarkMode)))
+            using (SolidBrush bg = new SolidBrush(ThemeHelper.GetBackColor(DarkMode, AmoledMode)))
                 g.FillRectangle(bg, ClientRectangle);
 
             if (_content <= _viewport) return;
@@ -776,13 +794,14 @@ namespace ShakeCursor
             _inner.Top = _topOffset - _scrollY;
         }
 
-        public void ApplyTheme(bool dark)
+        public void ApplyTheme(bool dark, bool amoled = false)
         {
-            Color bg = ThemeHelper.GetBackColor(dark);
+            Color bg = ThemeHelper.GetBackColor(dark, amoled);
             BackColor = bg;
             _viewport.BackColor = bg;
             _inner.BackColor = bg;
             _scrollBar.DarkMode = dark;
+            _scrollBar.AmoledMode = amoled;
             _scrollBar.Invalidate();
         }
     }
@@ -926,6 +945,7 @@ namespace ShakeCursor
     public class FluentButton : Control
     {
         public bool DarkMode = true;
+        public bool AmoledMode = false;
         public bool IsAccent = false;
         public Color CustomForeColor = Color.Empty;
         public int CornerRadius = 6;
@@ -965,8 +985,8 @@ namespace ShakeCursor
             }
             else
             {
-                fill = _pressed ? ThemeHelper.GetNavHoverColor(DarkMode) : (_hovered ? ThemeHelper.GetButtonHoverColor(DarkMode) : ThemeHelper.GetButtonBackColor(DarkMode));
-                border = ThemeHelper.GetButtonBorderColor(DarkMode);
+                fill = _pressed ? ThemeHelper.GetNavHoverColor(DarkMode, AmoledMode) : (_hovered ? ThemeHelper.GetButtonHoverColor(DarkMode, AmoledMode) : ThemeHelper.GetButtonBackColor(DarkMode, AmoledMode));
+                border = ThemeHelper.GetButtonBorderColor(DarkMode, AmoledMode);
                 fg = CustomForeColor != Color.Empty ? CustomForeColor : ThemeHelper.GetTextColor(DarkMode);
             }
 
@@ -992,6 +1012,7 @@ namespace ShakeCursor
     public class FluentNavButton : Control
     {
         public bool DarkMode = true;
+        public bool AmoledMode = false;
         public bool IsActive = false;
         public bool Compact = false;
         public string IconGlyph = "";
@@ -1022,7 +1043,7 @@ namespace ShakeCursor
             if (_hovered && !IsActive)
             {
                 using (GraphicsPath path = ThemeHelper.CreateRoundedRect(rect, 6))
-                using (SolidBrush br = new SolidBrush(ThemeHelper.GetNavHoverColor(DarkMode)))
+                using (SolidBrush br = new SolidBrush(ThemeHelper.GetNavHoverColor(DarkMode, AmoledMode)))
                     g.FillPath(br, path);
             }
 
@@ -1193,6 +1214,7 @@ namespace ShakeCursor
     public class FluentDropdown : Control
     {
         public bool DarkMode = true;
+        public bool AmoledMode = false;
         public string[] Items = new string[0];
         private int _selectedIndex = 0;
         private bool _hovered = false;
@@ -1257,8 +1279,8 @@ namespace ShakeCursor
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
 
-            Color fill = _hovered ? ThemeHelper.GetButtonHoverColor(DarkMode) : ThemeHelper.GetButtonBackColor(DarkMode);
-            Color border = ThemeHelper.GetButtonBorderColor(DarkMode);
+            Color fill = _hovered ? ThemeHelper.GetButtonHoverColor(DarkMode, AmoledMode) : ThemeHelper.GetButtonBackColor(DarkMode, AmoledMode);
+            Color border = ThemeHelper.GetButtonBorderColor(DarkMode, AmoledMode);
             Color fg = ThemeHelper.GetTextColor(DarkMode);
 
             using (GraphicsPath path = ThemeHelper.CreateRoundedRect(rect, 6))
@@ -1290,7 +1312,7 @@ namespace ShakeCursor
                 DoubleBuffered = true;
                 Width = owner.Width;
                 Height = owner.Items.Length * ItemH + 8;
-                BackColor = ThemeHelper.GetCardColor(owner.DarkMode);
+                BackColor = ThemeHelper.GetCardColor(owner.DarkMode, owner.AmoledMode);
             }
 
             protected override void OnHandleCreated(EventArgs e)
@@ -1356,6 +1378,7 @@ namespace ShakeCursor
     public class FluentCard : Panel
     {
         public bool DarkMode = true;
+        public bool AmoledMode = false;
         public bool IsClickable = false;
         public int CornerRadius = 8;
         private bool _hovered = false;
@@ -1378,14 +1401,22 @@ namespace ShakeCursor
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
 
-            Color topFill = DarkMode
-                ? (_hovered ? Color.FromArgb(54, 57, 66) : Color.FromArgb(44, 46, 53))
-                : (_hovered ? Color.FromArgb(248, 250, 253) : Color.FromArgb(255, 255, 255));
-            Color botFill = DarkMode
-                ? (_hovered ? Color.FromArgb(44, 47, 55) : Color.FromArgb(35, 37, 43))
-                : (_hovered ? Color.FromArgb(240, 243, 248) : Color.FromArgb(249, 250, 252));
-            Color border = DarkMode ? Color.FromArgb(66, 70, 80) : Color.FromArgb(212, 216, 224);
-            Color topHighlight = DarkMode ? Color.FromArgb(42, 255, 255, 255) : Color.FromArgb(180, 255, 255, 255);
+            Color topFill = AmoledMode
+                ? (_hovered ? Color.FromArgb(28, 30, 36) : Color.FromArgb(18, 18, 22))
+                : (DarkMode
+                    ? (_hovered ? Color.FromArgb(54, 57, 66) : Color.FromArgb(44, 46, 53))
+                    : (_hovered ? Color.FromArgb(248, 250, 253) : Color.FromArgb(255, 255, 255)));
+            Color botFill = AmoledMode
+                ? (_hovered ? Color.FromArgb(20, 21, 26) : Color.FromArgb(12, 12, 15))
+                : (DarkMode
+                    ? (_hovered ? Color.FromArgb(44, 47, 55) : Color.FromArgb(35, 37, 43))
+                    : (_hovered ? Color.FromArgb(240, 243, 248) : Color.FromArgb(249, 250, 252)));
+            Color border = AmoledMode
+                ? Color.FromArgb(42, 44, 52)
+                : (DarkMode ? Color.FromArgb(66, 70, 80) : Color.FromArgb(212, 216, 224));
+            Color topHighlight = AmoledMode
+                ? Color.FromArgb(28, 255, 255, 255)
+                : (DarkMode ? Color.FromArgb(42, 255, 255, 255) : Color.FromArgb(180, 255, 255, 255));
 
             using (GraphicsPath path = ThemeHelper.CreateRoundedRect(rect, CornerRadius))
             {
@@ -2698,6 +2729,7 @@ namespace ShakeCursor
 
         private ToolTip _toolTip;
         private bool _darkMode;
+        private bool _amoledMode;
         private System.Windows.Forms.Timer _saveTimer;
         private bool _hasPendingSave = false;
         private bool _isSyncing = false;
@@ -2782,6 +2814,7 @@ namespace ShakeCursor
         private List<PillBadge> _badges = new List<PillBadge>();
 
         private static bool _hasShownEightShakePrompt = false;
+        private int _aboutClickCount = 0;
 
         private class SidebarPanel : Panel
         {
@@ -2913,7 +2946,26 @@ namespace ShakeCursor
             }
 
             FluentNavButton btnAboutNav = new FluentNavButton { IconGlyph = "\u24D8", LabelText = "About", Dock = DockStyle.Bottom, Height = 42 };
-            btnAboutNav.Click += delegate { SwitchPage("About"); };
+            btnAboutNav.Click += delegate
+            {
+                SwitchPage("About");
+                _aboutClickCount++;
+                if (_aboutClickCount >= 10)
+                {
+                    _aboutClickCount = 0;
+                    MessageBox.Show(this,
+                        "STRUCTURAL INTEGRITY REPORT - SHAKECURSOR\n\n" +
+                        "• Cast Type: Single-File Monolithic C# (.NET 4.x)\n" +
+                        "• Concrete Grade: M40 (Zero External DLLs)\n" +
+                        "• Slump Value: 0 mm (Zero Bloat, < 100 KB)\n" +
+                        "• Dead Load: ~0.7 MB Idle RAM | 0% Idle CPU\n" +
+                        "• Design Code: IS 456:2000 (Factor of Safety: 1.5)\n\n" +
+                        "\"Engineered by a Civil Engineer - built to survive a 9.0 magnitude mouse shake.\"",
+                        "Secret Unlocked: QC Inspection Passed",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+            };
             _navButtons["About"] = btnAboutNav;
             _sidebar.Controls.Add(btnAboutNav);
 
@@ -2944,7 +2996,8 @@ namespace ShakeCursor
             footer.Controls.Add(_btnReset);
 
             _btnPreview = CreateButton("Test Size", 126, 8, 92, 32, false);
-            _btnPreview.Click += delegate { if (_onPreview != null) _onPreview(); };
+            _btnPreview.Cursor = Cursors.Default; // Prevents WinForms cached Cursors.Hand from masking the enlarged system cursor
+            _btnPreview.Click += delegate { Cursor.Current = Cursors.Default; if (_onPreview != null) _onPreview(); };
             _toolTip.SetToolTip(_btnPreview, "Preview enlarged cursor size for 1.5 seconds.");
             footer.Controls.Add(_btnPreview);
 
@@ -3098,7 +3151,7 @@ namespace ShakeCursor
 
             Rectangle bgRect = new Rectangle(8, y, w, h);
             using (GraphicsPath bp = ThemeHelper.CreateRoundedRect(bgRect, 6))
-            using (SolidBrush br = new SolidBrush(ThemeHelper.GetNavActiveColor(_darkMode)))
+            using (SolidBrush br = new SolidBrush(ThemeHelper.GetNavActiveColor(_darkMode, _amoledMode)))
                 g.FillPath(br, bp);
 
             Rectangle pill = new Rectangle(10, y + (h - 16) / 2, 3, 16);
@@ -3210,7 +3263,7 @@ namespace ShakeCursor
             y = AddSliderCard(p, "\u23F1", "Trail Length", "How long each afterimage remains visible.", "Trail length in milliseconds (10 ms to 150 ms). Default: 25 ms.", 10, 150, 5, 5, y, out _trkBlurTrailMs, out _valBlurTrailMs);
             y = AddSliderCard(p, "\u26A1", "Minimum Blur Speed", "Hand speed required before the blur trail appears.", "Minimum speed (0 to 50 cm/s). Default: 20 cm/s.", 0, 50, 5, 1, y, out _trkBlurDrawSpeed, out _valBlurDrawSpeed);
             y = AddToggleCard(p, "\u25CC", "Hide the real cursor when moving very fast", "Swaps the real pointer for an invisible cursor during very fast flicks.", "Restores automatically as soon as your hand slows or stops.", y, out _tglBlurHideFast);
-            y = AddSliderCard(p, "\u27A4", "Hide Above Speed", "Speed threshold to hide the real cursor.", "Speed in cm/s (20 to 300). Default: 20 cm/s.", 20, 300, 10, 5, y, out _trkBlurHideSpeed, out _valBlurHideSpeed);
+            y = AddSliderCard(p, "\u27A4", "Hide Above Speed", "Speed threshold to hide the real cursor (min 1 cm/s recommended).", "Speed in cm/s (0 to 300). Warning: Using 0 cm/s is not recommended as it will hide the cursor entirely; minimum 1 cm/s needed. Default: 20 cm/s.", 0, 300, 5, 1, y, out _trkBlurHideSpeed, out _valBlurHideSpeed);
             page.SetContentHeight(y + 12);
         }
 
@@ -3227,11 +3280,11 @@ namespace ShakeCursor
             FluentCard themeCard = AddCard(p, y, 580, 68);
             Label li = new Label { Text = "\u25D1", Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 20), Size = new Size(26, 26) };
             Label lt = new Label { Text = "App Theme", Font = new Font("Segoe UI", 9.6F, FontStyle.Bold), Location = new Point(48, 13), Size = new Size(240, 20) };
-            Label ld = new Label { Text = "Follow Windows mode automatically or lock Light / Dark.", Font = new Font("Segoe UI", 8.2F), Location = new Point(48, 36), Size = new Size(360, 18) };
+            Label ld = new Label { Text = "Follow Windows mode or lock Light, Dark, or pure-black AMOLED.", Font = new Font("Segoe UI", 8.2F), Location = new Point(48, 36), Size = new Size(360, 18) };
             themeCard.Controls.Add(li); themeCard.Controls.Add(lt); themeCard.Controls.Add(ld);
             _titleLabels.Add(li); _titleLabels.Add(lt); _descLabels.Add(ld);
 
-            _cmbTheme = new FluentDropdown { Items = new string[] { "System", "Light", "Dark" }, Location = new Point(428, 19), Size = new Size(134, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            _cmbTheme = new FluentDropdown { Items = new string[] { "System", "Light", "Dark", "AMOLED" }, Location = new Point(428, 19), Size = new Size(134, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             _cmbTheme.SelectedIndexChanged += OnThemeChanged;
             themeCard.Controls.Add(_cmbTheme);
 
@@ -3430,6 +3483,14 @@ namespace ShakeCursor
                     }
                 });
             }
+
+            if (sender == _trkBlurHideSpeed && _config.BlurHideSpeedCm == 0)
+            {
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    MessageBox.Show(this, "Warning: Using 0 cm/s is not recommended as it will hide the cursor entirely. Minimum 1 cm/s needed.", "ShakeCursor - Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                });
+            }
         }
 
         private void OnThemeChanged(object sender, EventArgs e)
@@ -3447,11 +3508,37 @@ namespace ShakeCursor
             try { BeginInvoke((MethodInvoker)ApplyTheme); } catch { }
         }
 
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (!_config.HasShownAmoledPromo)
+            {
+                _config.HasShownAmoledPromo = true;
+                _config.Save();
+                if (_config.ThemeMode != "AMOLED")
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        if (MessageBox.Show(this, "New in ShakeCursor v" + AppInfo.Version + ": Pure-black AMOLED Dark theme!\n\nWould you like to switch to AMOLED Dark mode right now?", "New AMOLED Theme", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                        {
+                            _isSyncing = true;
+                            _config.ThemeMode = "AMOLED";
+                            _cmbTheme.SelectedItem = "AMOLED";
+                            _config.Save();
+                            _isSyncing = false;
+                            ApplyTheme();
+                        }
+                    });
+                }
+            }
+        }
+
         public void ApplyTheme()
         {
             _darkMode = ThemeHelper.ResolveDarkMode(_config.ThemeMode);
-            Color bg = ThemeHelper.GetBackColor(_darkMode);
-            Color side = ThemeHelper.GetSidebarColor(_darkMode);
+            _amoledMode = ThemeHelper.IsAmoledMode(_config.ThemeMode);
+            Color bg = ThemeHelper.GetBackColor(_darkMode, _amoledMode);
+            Color side = ThemeHelper.GetSidebarColor(_darkMode, _amoledMode);
             Color fg = ThemeHelper.GetTextColor(_darkMode);
             Color sub = ThemeHelper.GetSubTextColor(_darkMode);
             Color acc = ThemeHelper.GetAccentColor(_darkMode);
@@ -3474,23 +3561,23 @@ namespace ShakeCursor
                 _lnkRepo.ActiveLinkColor = ControlPaint.Light(linkCol, 0.25f);
             }
 
-            foreach (KeyValuePair<string, FluentScrollPanel> kv in _pages) kv.Value.ApplyTheme(_darkMode);
+            foreach (KeyValuePair<string, FluentScrollPanel> kv in _pages) kv.Value.ApplyTheme(_darkMode, _amoledMode);
 
-            _btnToggleNav.DarkMode = _darkMode; _btnToggleNav.Invalidate();
-            foreach (KeyValuePair<string, FluentNavButton> kv in _navButtons) { kv.Value.DarkMode = _darkMode; kv.Value.Invalidate(); }
-            foreach (FluentCard c in _cards) { c.DarkMode = _darkMode; c.Invalidate(); }
+            _btnToggleNav.DarkMode = _darkMode; _btnToggleNav.AmoledMode = _amoledMode; _btnToggleNav.Invalidate();
+            foreach (KeyValuePair<string, FluentNavButton> kv in _navButtons) { kv.Value.DarkMode = _darkMode; kv.Value.AmoledMode = _amoledMode; kv.Value.Invalidate(); }
+            foreach (FluentCard c in _cards) { c.DarkMode = _darkMode; c.AmoledMode = _amoledMode; c.Invalidate(); }
             foreach (Label l in _titleLabels) l.ForeColor = fg;
             foreach (Label l in _valueLabels) l.ForeColor = acc;
             foreach (Label l in _descLabels) l.ForeColor = sub;
             foreach (FluentSlider s in _sliders) { s.DarkMode = _darkMode; s.Invalidate(); }
             foreach (ToggleSwitch tg in _toggles) tg.DarkMode = _darkMode;
-            foreach (FluentButton b in _buttons) { b.DarkMode = _darkMode; b.Invalidate(); }
+            foreach (FluentButton b in _buttons) { b.DarkMode = _darkMode; b.AmoledMode = _amoledMode; b.Invalidate(); }
             foreach (PillBadge pb in _badges) { pb.DarkMode = _darkMode; pb.Invalidate(); }
 
             if (_homeUpdateStatus != null) { _homeUpdateStatus.DarkMode = _darkMode; _homeUpdateStatus.Invalidate(); }
             if (_settingsUpdateStatus != null) { _settingsUpdateStatus.DarkMode = _darkMode; _settingsUpdateStatus.Invalidate(); }
 
-            _cmbTheme.DarkMode = _darkMode; _cmbTheme.Invalidate();
+            _cmbTheme.DarkMode = _darkMode; _cmbTheme.AmoledMode = _amoledMode; _cmbTheme.Invalidate();
             RefreshPauseState();
             if (IsHandleCreated) ThemeHelper.ApplyWindowBackdrop(Handle, _darkMode);
         }
@@ -3952,7 +4039,6 @@ namespace ShakeCursor
 
         private void TriggerPreview()
         {
-            if (_isShakePaused) return;
             long now = Stopwatch.GetTimestamp();
             _previewHoldUntilTick = now + (long)(Stopwatch.Frequency * (AppConfig.TestPreviewHoldMs / 1000.0));
             _lastMoveTick = now;

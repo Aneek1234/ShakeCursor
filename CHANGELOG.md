@@ -2,6 +2,19 @@
 
 All notable changes to **ShakeCursor** are documented in this file.
 
+## [1.3.6] - 2026-12-25
+
+> Still **< 100 KB (~99.5 KB)** in a single C# file (`ShakeCursor.cs`) with **~0.7 MB idle RAM** and **0% idle CPU**.
+
+### Added
+- **AMOLED Dark Theme:** Added pure-black `#000000` **AMOLED** mode as a 4th theme option alongside `System`, `Light`, and `Dark` in **Settings → App Theme**.
+- **First-Run AMOLED Popup:** Displays a one-time prompt on launch letting users switch to the new **AMOLED** theme immediately with a single click.
+
+### Changed
+- **Hide Above Speed Range (`0–300 cm/s`):** Lowered the minimum **Hide Above Speed** threshold from `20 cm/s` to `0 cm/s` (with `1 cm/s` mouse-wheel steps) and added a warning whenever set to `0 cm/s`.
+
+---
+
 ## [1.3.5] - 2026-12-23
 
 > **4,099 lines of code in a single C# file (`ShakeCursor.cs`)** — packing both **Shake-to-Locate** and **Pointer Motion Blur** together with a complete **Fluent Design Settings UI**, zero external dependencies, and **~0.5 MB idle RAM**.
