@@ -1,6 +1,6 @@
 # ShakeCursor
 
-A lightweight, zero-dependency, macOS-style **Shake-to-Locate**, **Pointer Motion Blur**, and **Cursor Idle Fade** utility for Windows, built inside a **single C# file** (`.NET Framework 4.x`). Three full cursor features, system-wide global hotkeys, and a complete Fluent Design Settings UI, all compiled from one self-contained source file with zero external DLLs.
+Get **macOS Shake-to-Locate cursor on Windows 11 and Windows 10** with a lightweight, zero-dependency utility built inside a **single C# file** (`.NET Framework 4.x`). Shake your mouse to enlarge the cursor, add smooth **Pointer Motion Blur**, and **auto-hide the mouse cursor when idle** with **Cursor Idle Fade**, all controlled by system-wide global hotkeys and a Fluent Design Settings UI with zero external DLLs.
 
 > **Current Release:** `v1.4.0`
 >
@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/edb89bdf-37b6-4761-b434-39be4cf3896a
 
 ## Features (v1.4.0)
 
-### Shake-to-Locate
+### Shake Mouse to Enlarge Cursor (macOS Shake-to-Locate for Windows)
 - **Scales All Standard Cursor States:** Enlarges arrow, text I-beam, hand pointer, resize arrows, crosshair, busy/working cursors, and more.
 - **Master Toggle & Persistent State:** Enable or pause Shake-to-Locate from Settings or the tray; your active/paused state is remembered across restarts.
 - **Customizable Sliders** (with hover tooltips):
@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/edb89bdf-37b6-4761-b434-39be4cf3896a
 - **Display-Aware Pacing:** Adapts to real monitor refresh rate (`500 / hz`) and physical pixel density (`PixelsPerCm`), with Windows 11 timer unthrottling when hidden in the tray.
 - **Configurable Sliders:** **Trail Opacity** (`50%`), **Trail Length** (`25 ms`), **Minimum Blur Speed** (`20 cm/s`), **Hide the real cursor when moving very fast** (`On`), and **Hide Above Speed** (`0` - `300 cm/s`, default `20 cm/s`; minimum `1 cm/s` recommended).
 
-### Cursor Idle Fade *(Experimental)*
+### Auto-Hide Mouse Cursor When Idle - Cursor Idle Fade *(Experimental)*
 - **Smooth Inactivity Fade:** Fades standard system cursors out smoothly after a set idle period and restores them immediately on mouse movement, click, or scroll.
 - **Configurable Sliders:** **Idle Timeout** (`1 s` - `60 s`, default `10 s`), **Fade Duration** (`0 ms` - `3000 ms`, default `600 ms`), and **Minimum Opacity** (`0%` - `90%`, default `0%`).
 - **Low-Overhead Idle Arming:** Sleeps for the remaining idle window instead of polling continuously, keeping idle CPU at `0%`.
