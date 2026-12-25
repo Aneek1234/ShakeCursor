@@ -27,8 +27,9 @@ Get **macOS Shake-to-Locate cursor on Windows 11 and Windows 10** with a lightwe
 
 https://github.com/user-attachments/assets/edb89bdf-37b6-4761-b434-39be4cf3896a
 
+**Amoled Theme Preview (New)**
 <img width="922" height="682" alt="image" src="https://github.com/user-attachments/assets/7d044e29-8583-4272-a232-26fdfc50a200" />
-Amoled Preview (New)
+
 
 ---
 
