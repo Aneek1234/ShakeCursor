@@ -2,6 +2,24 @@
 
 All notable changes to **ShakeCursor** are documented in this file.
 
+## [1.4.0] - 2026-12-26
+
+> Single C# source file (`ShakeCursor.cs`) with zero external DLLs, **0.5 - 1.5 MB idle RAM**, and **0% idle CPU**.
+
+### Added
+- **Cursor Idle Fade (Experimental):** Smoothly fades the cursor out after inactivity and restores it instantly on mouse movement, click, or scroll. Includes a dedicated left-rail section with **Idle Timeout** (`1 - 60 s`), **Fade Duration** (`0 - 3000 ms`), and **Minimum Opacity** (`0 - 90%`), plus a tray menu toggle.
+- **Global Hotkeys:** Added a dedicated **Global Hotkeys** section to toggle **Pause / Resume All**, **Shake-to-Locate**, **Pointer Motion Blur**, and **Cursor Idle Fade** system-wide without opening the tray, complete with click-to-record boxes, conflict detection, and a Windows shortcut collision warning.
+- **4-State System Tray Icon:** Displays a trailed cursor when Pointer Motion Blur is active vs. a standard cursor when off, paired with the green Play / red Pause badge for Shake-to-Locate.
+- **Desktop Marquee Fade Section:** Added a left-rail roadmap placeholder for the upcoming Desktop Marquee Fade feature.
+- **Expanded About Credits:** Added clickable GitHub links in the About page crediting `sidlikesgrapess`, `Nuzza`, and `Twilight0Sparkle`.
+
+### Fixed
+- **Persistent Pause State:** Saves and restores the Shake-to-Locate pause state (`ShakePaused`) across restarts.
+- **Toggle Switch Animations:** Fixed toggle switches skipping their smooth slide animation when clicked in Settings.
+- **Idle CPU & RAM Optimization:** Armed `IdleFadeEngine` for the remaining inactivity window instead of fixed-interval polling and backed off idle polling over elevated windows to maintain **0% idle CPU** and **0.5 - 1.5 MB idle RAM**.
+
+---
+
 ## [1.3.6] - 2026-12-25
 
 > Still **< 100 KB (~99.5 KB)** in a single C# file (`ShakeCursor.cs`) with **~0.7 MB idle RAM** and **0% idle CPU**.

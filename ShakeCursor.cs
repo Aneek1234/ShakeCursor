@@ -21,14 +21,14 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Lightweight macOS-style Shake-to-Locate cursor utility for Windows")]
 [assembly: AssemblyProduct("ShakeCursor")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Aneek")]
-[assembly: AssemblyVersion("1.3.6.0")]
-[assembly: AssemblyFileVersion("1.3.6.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace ShakeCursor
 {
     public static class AppInfo
     {
-        public const string Version = "1.3.6";
+        public const string Version = "1.4.0";
         public const string RepoUrl = "https://github.com/Aneek1234/ShakeCursor";
         public const string ReleasesPageUrl = "https://github.com/Aneek1234/ShakeCursor/releases/latest";
     }
@@ -377,6 +377,7 @@ namespace ShakeCursor
         public int ShakeThreshold = 4;
         public int TimeWindowMs = 550;
         public int ResetDelayMs = 500;
+        public bool ShakePaused = false;
         public bool AutoCheckUpdates = true;
         public bool AutoPauseFullscreen = true;
         public bool CursorsModified = false;
@@ -390,6 +391,19 @@ namespace ShakeCursor
         public int BlurDrawSpeedCm = 20;
         public bool BlurHideWhenFast = true;
         public int BlurHideSpeedCm = 20;
+
+        // Cursor Idle Fade defaults
+        public bool IdleFadeEnabled = false;
+        public int IdleFadeTimeoutSec = 10;
+        public int IdleFadeDurationMs = 600;
+        public int IdleFadeMinOpacity = 0;
+
+        // Global Hotkeys defaults
+        public bool GlobalHotkeysEnabled = false;
+        public string HkPauseAll = "Ctrl+Alt+P";
+        public string HkToggleShake = "Ctrl+Alt+S";
+        public string HkToggleBlur = "Ctrl+Alt+B";
+        public string HkToggleFade = "Ctrl+Alt+F";
 
         public const int AnimSteps = 10;
         public const int FrameDelayMs = 15;
@@ -474,6 +488,7 @@ namespace ShakeCursor
             ShakeThreshold = 4;
             TimeWindowMs = 550;
             ResetDelayMs = 500;
+            ShakePaused = false;
         }
 
         public void ResetBlurDefaults()
@@ -486,10 +501,29 @@ namespace ShakeCursor
             BlurHideSpeedCm = 20;
         }
 
+        public void ResetFadeDefaults()
+        {
+            IdleFadeEnabled = false;
+            IdleFadeTimeoutSec = 10;
+            IdleFadeDurationMs = 600;
+            IdleFadeMinOpacity = 0;
+        }
+
+        public void ResetHotkeyDefaults()
+        {
+            GlobalHotkeysEnabled = false;
+            HkPauseAll = "Ctrl+Alt+P";
+            HkToggleShake = "Ctrl+Alt+S";
+            HkToggleBlur = "Ctrl+Alt+B";
+            HkToggleFade = "Ctrl+Alt+F";
+        }
+
         public void ResetDefaults()
         {
             ResetShakeDefaults();
             ResetBlurDefaults();
+            ResetFadeDefaults();
+            ResetHotkeyDefaults();
             AutoCheckUpdates = true;
             AutoPauseFullscreen = true;
             ThemeMode = "System";
@@ -508,6 +542,7 @@ namespace ShakeCursor
                     "ShakeThreshold=" + ShakeThreshold,
                     "TimeWindowMs=" + TimeWindowMs,
                     "ResetDelayMs=" + ResetDelayMs,
+                    "ShakePaused=" + (ShakePaused ? "1" : "0"),
                     "AutoCheckUpdates=" + (AutoCheckUpdates ? "1" : "0"),
                     "AutoPauseFullscreen=" + (AutoPauseFullscreen ? "1" : "0"),
                     "CursorsModified=" + (CursorsModified ? "1" : "0"),
@@ -518,7 +553,16 @@ namespace ShakeCursor
                     "BlurTrailMs=" + BlurTrailMs,
                     "BlurDrawSpeedCm=" + BlurDrawSpeedCm,
                     "BlurHideWhenFast=" + (BlurHideWhenFast ? "1" : "0"),
-                    "BlurHideSpeedCm=" + BlurHideSpeedCm
+                    "BlurHideSpeedCm=" + BlurHideSpeedCm,
+                    "IdleFadeEnabled=" + (IdleFadeEnabled ? "1" : "0"),
+                    "IdleFadeTimeoutSec=" + IdleFadeTimeoutSec,
+                    "IdleFadeDurationMs=" + IdleFadeDurationMs,
+                    "IdleFadeMinOpacity=" + IdleFadeMinOpacity,
+                    "GlobalHotkeysEnabled=" + (GlobalHotkeysEnabled ? "1" : "0"),
+                    "HkPauseAll=" + (HkPauseAll ?? ""),
+                    "HkToggleShake=" + (HkToggleShake ?? ""),
+                    "HkToggleBlur=" + (HkToggleBlur ?? ""),
+                    "HkToggleFade=" + (HkToggleFade ?? "")
                 };
                 File.WriteAllLines(ConfigPath, lines);
             }
@@ -544,6 +588,10 @@ namespace ShakeCursor
                         if (val == "System" || val == "Light" || val == "Dark" || val == "AMOLED") ThemeMode = val;
                         continue;
                     }
+                    if (key == "HkPauseAll") { HkPauseAll = val; continue; }
+                    if (key == "HkToggleShake") { HkToggleShake = val; continue; }
+                    if (key == "HkToggleBlur") { HkToggleBlur = val; continue; }
+                    if (key == "HkToggleFade") { HkToggleFade = val; continue; }
 
                     int parsed;
                     if (!int.TryParse(val, out parsed)) continue;
@@ -554,6 +602,7 @@ namespace ShakeCursor
                     else if (key == "ShakeThreshold") ShakeThreshold = Clamp(parsed, 2, 8);
                     else if (key == "TimeWindowMs") TimeWindowMs = Clamp(parsed, 100, 1500);
                     else if (key == "ResetDelayMs") ResetDelayMs = Clamp(parsed, 0, 3000);
+                    else if (key == "ShakePaused") ShakePaused = parsed != 0;
                     else if (key == "AutoCheckUpdates") AutoCheckUpdates = parsed != 0;
                     else if (key == "AutoPauseFullscreen") AutoPauseFullscreen = parsed != 0;
                     else if (key == "CursorsModified") CursorsModified = parsed != 0;
@@ -564,6 +613,11 @@ namespace ShakeCursor
                     else if (key == "BlurDrawSpeedCm") BlurDrawSpeedCm = Clamp(parsed, 0, 50);
                     else if (key == "BlurHideWhenFast") BlurHideWhenFast = parsed != 0;
                     else if (key == "BlurHideSpeedCm") BlurHideSpeedCm = Clamp(parsed, 0, 300);
+                    else if (key == "IdleFadeEnabled") IdleFadeEnabled = parsed != 0;
+                    else if (key == "IdleFadeTimeoutSec") IdleFadeTimeoutSec = Clamp(parsed, 1, 60);
+                    else if (key == "IdleFadeDurationMs") IdleFadeDurationMs = Clamp(parsed, 0, 3000);
+                    else if (key == "IdleFadeMinOpacity") IdleFadeMinOpacity = Clamp(parsed, 0, 90);
+                    else if (key == "GlobalHotkeysEnabled") GlobalHotkeysEnabled = parsed != 0;
                 }
             }
             catch { }
@@ -836,6 +890,7 @@ namespace ShakeCursor
 
         public void SetCheckedImmediate(bool value)
         {
+            if (_checked == value && _animTimer != null && _animTimer.Enabled) return;
             _checked = value;
             _animPos = value ? 1f : 0f;
             if (_animTimer != null) _animTimer.Stop();
@@ -1944,7 +1999,7 @@ namespace ShakeCursor
                         TrimMemory();
                         trimmed = true;
                     }
-                    int idleWait = fgElevated ? (now - lastMoveMs < 1000 ? 4 : 12) : (trimmed ? 500 : 80);
+                    int idleWait = fgElevated ? (now - lastMoveMs < 1000 ? 4 : (trimmed ? 250 : 60)) : (trimmed ? 500 : 80);
                     _wakeEvent.WaitOne(idleWait);
                     continue;
                 }
@@ -2718,14 +2773,760 @@ namespace ShakeCursor
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
     }
 
+    public class FluentHotkeyBox : Control
+    {
+        public bool DarkMode = true;
+        public bool AmoledMode = false;
+        public bool HasConflict = false;
+        private string _shortcut = "";
+        private bool _recording = false;
+        private bool _hovered = false;
+
+        public event EventHandler ShortcutChanged;
+
+        public string Shortcut
+        {
+            get { return _shortcut; }
+            set
+            {
+                string next = value ?? "";
+                if (_shortcut != next)
+                {
+                    _shortcut = next;
+                    Invalidate();
+                }
+            }
+        }
+
+        public FluentHotkeyBox()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.ResizeRedraw |
+                     ControlStyles.UserPaint |
+                     ControlStyles.Selectable |
+                     ControlStyles.SupportsTransparentBackColor, true);
+            Size = new Size(148, 30);
+            Cursor = Cursors.Hand;
+            BackColor = Color.Transparent;
+            Font = new Font("Segoe UI", 8.8F, FontStyle.Bold);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
+
+        protected override void OnClick(EventArgs e)
+        {
+            base.OnClick(e);
+            Focus();
+            _recording = !_recording;
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            if (_recording) { _recording = false; Invalidate(); }
+        }
+
+        protected override bool IsInputKey(Keys keyData)
+        {
+            if (_recording) return true;
+            return base.IsInputKey(keyData);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (!_recording) { base.OnKeyDown(e); return; }
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+
+            Keys code = e.KeyCode;
+            if (code == Keys.Escape)
+            {
+                _recording = false;
+                Invalidate();
+                return;
+            }
+            if (code == Keys.Back || code == Keys.Delete)
+            {
+                _recording = false;
+                _shortcut = "";
+                Invalidate();
+                if (ShortcutChanged != null) ShortcutChanged(this, EventArgs.Empty);
+                return;
+            }
+            if (code == Keys.ControlKey || code == Keys.ShiftKey || code == Keys.Menu || code == Keys.LWin || code == Keys.RWin)
+                return;
+
+            bool isFunc = (code >= Keys.F1 && code <= Keys.F12);
+            bool hasMod = e.Control || e.Alt || e.Shift;
+            if (!hasMod && !isFunc) return;
+
+            StringBuilder sb = new StringBuilder();
+            if (e.Control) sb.Append("Ctrl+");
+            if (e.Alt) sb.Append("Alt+");
+            if (e.Shift) sb.Append("Shift+");
+            sb.Append(FormatKeyName(code));
+
+            _recording = false;
+            _shortcut = sb.ToString();
+            Invalidate();
+            if (ShortcutChanged != null) ShortcutChanged(this, EventArgs.Empty);
+        }
+
+        private static string FormatKeyName(Keys code)
+        {
+            if (code >= Keys.D0 && code <= Keys.D9) return ((int)(code - Keys.D0)).ToString(CultureInfo.InvariantCulture);
+            return code.ToString();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
+
+            Color fill = _hovered ? ThemeHelper.GetButtonHoverColor(DarkMode, AmoledMode) : ThemeHelper.GetButtonBackColor(DarkMode, AmoledMode);
+            Color border = _recording
+                ? ThemeHelper.GetAccentColor(DarkMode)
+                : (HasConflict ? Color.FromArgb(232, 86, 86) : ThemeHelper.GetButtonBorderColor(DarkMode, AmoledMode));
+
+            using (GraphicsPath path = ThemeHelper.CreateRoundedRect(rect, 6))
+            {
+                using (SolidBrush br = new SolidBrush(fill)) g.FillPath(br, path);
+                using (Pen pen = new Pen(border, _recording ? 1.6f : 1f)) g.DrawPath(pen, path);
+            }
+
+            string display = _recording ? "Press keys..." : (string.IsNullOrEmpty(_shortcut) ? "Disabled" : _shortcut);
+            Color fg = _recording
+                ? ThemeHelper.GetAccentColor(DarkMode)
+                : (HasConflict
+                    ? Color.FromArgb(255, 110, 100)
+                    : (string.IsNullOrEmpty(_shortcut) ? ThemeHelper.GetSubTextColor(DarkMode) : ThemeHelper.GetTextColor(DarkMode)));
+
+            TextRenderer.DrawText(g, display, Font, rect, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    // Standalone Cursor Idle Fade Engine (inspired by Nuzza's Cursor Idle Fade Windhawk mod)
+    public class IdleFadeEngine : IDisposable
+    {
+        private enum FadeState { Visible, Fading, Faded }
+
+        private class CursorSnap
+        {
+            public uint Id;
+            public bool Valid;
+            public IntPtr Orig;
+            public bool Mono;
+            public bool MonoBlanked;
+            public int W, H, XHot, YHot;
+            public int[] Px;
+        }
+
+        private static readonly uint[] CursorIds = new uint[]
+        {
+            32512, 32513, 32515, 32516,
+            32642, 32643, 32644, 32645, 32646,
+            32648, 32649, 32651, 32631, 32671, 32672
+        };
+
+        private static readonly int[] MouseButtons = new int[] { 0x01, 0x02, 0x04, 0x05, 0x06 };
+
+        private AppConfig _config;
+        private readonly object _cursorApiLock;
+        private readonly Func<bool> _isBusyCheck;
+        private readonly Action<bool> _setCursorsModified;
+        private readonly SynchronizationContext _uiSync;
+
+        private System.Windows.Forms.Timer _timer;
+        private List<CursorSnap> _snaps = new List<CursorSnap>();
+        private FadeState _state = FadeState.Visible;
+        private long _lastActivityMs = 0;
+        private long _fadeStartMs = 0;
+        private int _lastFactor = -1;
+        private POINT _lastPt;
+        private volatile bool _restoreQueued = false;
+
+        public bool IsFadedOrFading { get { return _state != FadeState.Visible; } }
+
+        public IdleFadeEngine(AppConfig config, object cursorApiLock, Func<bool> isBusyCheck, Action<bool> setCursorsModified, SynchronizationContext uiSync)
+        {
+            _config = config;
+            _cursorApiLock = cursorApiLock;
+            _isBusyCheck = isBusyCheck;
+            _setCursorsModified = setCursorsModified;
+            _uiSync = uiSync;
+
+            _lastActivityMs = NowMs();
+            GetCursorPos(out _lastPt);
+
+            _timer = new System.Windows.Forms.Timer { Interval = Math.Max(1000, _config.IdleFadeTimeoutSec * 1000) };
+            _timer.Tick += OnTick;
+            if (_config.IdleFadeEnabled) _timer.Start();
+        }
+
+        private void ArmIdleTimer()
+        {
+            if (_timer == null) return;
+            long timeoutMs = (long)_config.IdleFadeTimeoutSec * 1000L;
+            long elapsed = NowMs() - _lastActivityMs;
+            long remain = timeoutMs - elapsed;
+            if (remain < 250) remain = 250;
+            if (remain > 60000) remain = 60000;
+            _timer.Interval = (int)remain;
+            if (!_timer.Enabled) _timer.Start();
+        }
+
+        private static long NowMs()
+        {
+            return Stopwatch.GetTimestamp() * 1000L / Stopwatch.Frequency;
+        }
+
+        public void OnSettingsChanged()
+        {
+            if (!_config.IdleFadeEnabled)
+            {
+                if (_state != FadeState.Visible) RestoreImmediate();
+                if (_timer != null) _timer.Stop();
+                return;
+            }
+
+            if (_state == FadeState.Faded)
+            {
+                _lastFactor = -1;
+                ApplyOpacity(_config.IdleFadeMinOpacity / 100.0);
+            }
+            else if (_state == FadeState.Visible)
+            {
+                _lastActivityMs = NowMs();
+                GetCursorPos(out _lastPt);
+                ArmIdleTimer();
+            }
+        }
+
+        // Called from WH_MOUSE_LL on mouse movement, click, or scroll
+        public void NotifyActivity()
+        {
+            _lastActivityMs = NowMs();
+            if (_state != FadeState.Visible && !_restoreQueued)
+            {
+                _restoreQueued = true;
+                if (_uiSync != null)
+                {
+                    _uiSync.Post(delegate
+                    {
+                        _restoreQueued = false;
+                        RestoreImmediate();
+                    }, null);
+                }
+            }
+        }
+
+        public void RestoreImmediate()
+        {
+            _restoreQueued = false;
+            _lastActivityMs = NowMs();
+            GetCursorPos(out _lastPt);
+
+            if (_state == FadeState.Visible) return;
+
+            lock (_cursorApiLock)
+            {
+                for (int i = 0; i < _snaps.Count; i++)
+                {
+                    CursorSnap s = _snaps[i];
+                    if (!s.Valid) continue;
+                    IntPtr c = s.Orig != IntPtr.Zero ? CopyIcon(s.Orig) : IntPtr.Zero;
+                    if (c != IntPtr.Zero && !SetSystemCursor(c, s.Id)) DestroyCursor(c);
+                }
+                SystemParametersInfoW(0x0057, 0, IntPtr.Zero, 0);
+                if (_setCursorsModified != null) _setCursorsModified(false);
+                FreeSnaps();
+                _lastFactor = -1;
+                _state = FadeState.Visible;
+            }
+
+            if (_timer != null)
+            {
+                if (_config.IdleFadeEnabled) ArmIdleTimer();
+                else _timer.Stop();
+            }
+            SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
+        }
+
+        private void OnTick(object sender, EventArgs e)
+        {
+            if (!_config.IdleFadeEnabled)
+            {
+                if (_state != FadeState.Visible) RestoreImmediate();
+                _timer.Stop();
+                return;
+            }
+
+            bool busy = (_config.AutoPauseFullscreen && FullscreenHelper.IsFullscreenAppActive()) ||
+                        (_isBusyCheck != null && _isBusyCheck());
+
+            if (busy)
+            {
+                if (_state != FadeState.Visible) RestoreImmediate();
+                _lastActivityMs = NowMs();
+                return;
+            }
+
+            bool active;
+            if (!PollMouse(out active))
+            {
+                if (_state != FadeState.Visible) RestoreImmediate();
+                _lastActivityMs = NowMs();
+                return;
+            }
+
+            if (active)
+            {
+                _lastActivityMs = NowMs();
+                if (_state != FadeState.Visible) RestoreImmediate();
+                return;
+            }
+
+            long now = NowMs();
+            if (_state == FadeState.Visible)
+            {
+                long timeoutMs = (long)_config.IdleFadeTimeoutSec * 1000L;
+                if (now - _lastActivityMs >= timeoutMs)
+                {
+                    StartFade();
+                }
+                else
+                {
+                    ArmIdleTimer();
+                }
+            }
+            else if (_state == FadeState.Fading)
+            {
+                int fadeMs = _config.IdleFadeDurationMs;
+                double t = 1.0;
+                if (fadeMs > 0)
+                {
+                    t = (double)(now - _fadeStartMs) / fadeMs;
+                    if (t > 1.0) t = 1.0;
+                    if (t < 0.0) t = 0.0;
+                }
+                double eased = t * t * (3.0 - 2.0 * t);
+                double minOp = _config.IdleFadeMinOpacity / 100.0;
+                ApplyOpacity(1.0 - eased * (1.0 - minOp));
+
+                if (t >= 1.0)
+                {
+                    _state = FadeState.Faded;
+                    _timer.Interval = 500;
+                    SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
+                }
+            }
+        }
+
+        private bool PollMouse(out bool active)
+        {
+            active = false;
+            POINT pt;
+            if (!GetCursorPos(out pt)) return false;
+
+            bool moved = (pt.x != _lastPt.x || pt.y != _lastPt.y);
+            _lastPt = pt;
+            if (moved) { active = true; return true; }
+
+            for (int i = 0; i < MouseButtons.Length; i++)
+            {
+                if ((GetAsyncKeyState(MouseButtons[i]) & 0x8000) != 0)
+                {
+                    active = true;
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        private void StartFade()
+        {
+            lock (_cursorApiLock)
+            {
+                FreeSnaps();
+                bool any = false;
+                for (int i = 0; i < CursorIds.Length; i++)
+                {
+                    CursorSnap s = CaptureCursor(CursorIds[i]);
+                    if (s != null && s.Valid)
+                    {
+                        _snaps.Add(s);
+                        any = true;
+                    }
+                }
+                if (!any) return;
+
+                if (_setCursorsModified != null) _setCursorsModified(true);
+                _lastFactor = -1;
+                _fadeStartMs = NowMs();
+                _state = FadeState.Fading;
+            }
+            _timer.Interval = 15;
+            if (_config.IdleFadeDurationMs == 0)
+            {
+                ApplyOpacity(_config.IdleFadeMinOpacity / 100.0);
+                _state = FadeState.Faded;
+                _timer.Interval = 50;
+            }
+        }
+
+        private static BITMAPINFO MakeBitmapInfo(int w, int h)
+        {
+            BITMAPINFO bi = new BITMAPINFO();
+            bi.bmiHeader.biSize = Marshal.SizeOf(typeof(BITMAPINFOHEADER));
+            bi.bmiHeader.biWidth = w;
+            bi.bmiHeader.biHeight = -h;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            bi.bmiHeader.biCompression = 0;
+            return bi;
+        }
+
+        private static CursorSnap CaptureCursor(uint id)
+        {
+            IntPtr cur = LoadCursorW(IntPtr.Zero, (IntPtr)id);
+            if (cur == IntPtr.Zero) return null;
+
+            ICONINFO ii;
+            if (!GetIconInfo(cur, out ii)) return null;
+
+            CursorSnap s = new CursorSnap { Id = id };
+            bool ok = false;
+
+            if (ii.hbmColor != IntPtr.Zero && ii.hbmMask != IntPtr.Zero)
+            {
+                BITMAP_INFO bm;
+                if (GetObjectW(ii.hbmColor, Marshal.SizeOf(typeof(BITMAP_INFO)), out bm) > 0 && bm.bmWidth > 0 && bm.bmHeight > 0)
+                {
+                    int w = bm.bmWidth, h = bm.bmHeight;
+                    int[] px = new int[w * h];
+                    int[] mask = new int[w * h];
+
+                    IntPtr dc = GetDC(IntPtr.Zero);
+                    BITMAPINFO bi1 = MakeBitmapInfo(w, h);
+                    BITMAPINFO bi2 = MakeBitmapInfo(w, h);
+                    int r1 = GetDIBits(dc, ii.hbmColor, 0, (uint)h, px, ref bi1, 0);
+                    int r2 = GetDIBits(dc, ii.hbmMask, 0, (uint)h, mask, ref bi2, 0);
+                    ReleaseDC(IntPtr.Zero, dc);
+
+                    if (r1 == h && r2 == h)
+                    {
+                        bool anyAlpha = false;
+                        for (int i = 0; i < px.Length; i++)
+                        {
+                            if (((uint)px[i] >> 24) != 0) { anyAlpha = true; break; }
+                        }
+                        if (!anyAlpha)
+                        {
+                            for (int i = 0; i < px.Length; i++)
+                            {
+                                if ((mask[i] & 0xFF) == 0) px[i] = unchecked((int)((uint)px[i] | 0xFF000000u));
+                                else px[i] = 0;
+                            }
+                        }
+                        s.W = w; s.H = h; s.XHot = ii.xHotspot; s.YHot = ii.yHotspot;
+                        s.Px = px;
+                        s.Orig = CopyIcon(cur);
+                        s.Valid = (s.Orig != IntPtr.Zero);
+                        ok = s.Valid;
+                    }
+                }
+            }
+            else if (ii.hbmColor == IntPtr.Zero && ii.hbmMask != IntPtr.Zero)
+            {
+                BITMAP_INFO bm;
+                if (GetObjectW(ii.hbmMask, Marshal.SizeOf(typeof(BITMAP_INFO)), out bm) > 0 && bm.bmWidth > 0 && bm.bmHeight >= 2)
+                {
+                    s.Mono = true;
+                    s.W = bm.bmWidth;
+                    s.H = bm.bmHeight / 2;
+                    s.XHot = ii.xHotspot;
+                    s.YHot = ii.yHotspot;
+                    s.Orig = CopyIcon(cur);
+                    s.Valid = (s.Orig != IntPtr.Zero);
+                    ok = s.Valid;
+                }
+            }
+
+            if (ii.hbmColor != IntPtr.Zero) DeleteObject(ii.hbmColor);
+            if (ii.hbmMask != IntPtr.Zero) DeleteObject(ii.hbmMask);
+            return ok ? s : null;
+        }
+
+        private static IntPtr BuildCursor(CursorSnap s, int factor256)
+        {
+            BITMAPINFO bi = MakeBitmapInfo(s.W, s.H);
+            IntPtr bits;
+            IntPtr color = CreateDIBSection(IntPtr.Zero, ref bi, 0, out bits, IntPtr.Zero, 0);
+            if (color == IntPtr.Zero || bits == IntPtr.Zero)
+            {
+                if (color != IntPtr.Zero) DeleteObject(color);
+                return IntPtr.Zero;
+            }
+
+            int[] dst = new int[s.Px.Length];
+            for (int i = 0; i < s.Px.Length; i++)
+            {
+                uint p = (uint)s.Px[i];
+                uint a = (((p >> 24) & 0xFFu) * (uint)factor256) >> 8;
+                dst[i] = (a == 0) ? 0 : (int)((a << 24) | (p & 0x00FFFFFFu));
+            }
+            Marshal.Copy(dst, 0, bits, dst.Length);
+
+            int rowBytes = ((s.W + 15) / 16) * 2;
+            byte[] maskBits = new byte[rowBytes * s.H];
+            for (int i = 0; i < maskBits.Length; i++) maskBits[i] = 0xFF;
+            IntPtr mask = CreateBitmap(s.W, s.H, 1, 1, maskBits);
+
+            IntPtr result = IntPtr.Zero;
+            if (mask != IntPtr.Zero)
+            {
+                ICONINFO ii = new ICONINFO { fIcon = false, xHotspot = s.XHot, yHotspot = s.YHot, hbmMask = mask, hbmColor = color };
+                result = CreateIconIndirect(ref ii);
+                DeleteObject(mask);
+            }
+            DeleteObject(color);
+            return result;
+        }
+
+        private static IntPtr BuildBlankMonoCursor(CursorSnap s)
+        {
+            int rowBytes = ((s.W + 15) / 16) * 2;
+            int half = rowBytes * s.H;
+            byte[] bits = new byte[half * 2];
+            for (int i = 0; i < half; i++) bits[i] = 0xFF;
+            IntPtr mask = CreateBitmap(s.W, s.H * 2, 1, 1, bits);
+            if (mask == IntPtr.Zero) return IntPtr.Zero;
+
+            ICONINFO ii = new ICONINFO { fIcon = false, xHotspot = s.XHot, yHotspot = s.YHot, hbmMask = mask, hbmColor = IntPtr.Zero };
+            IntPtr result = CreateIconIndirect(ref ii);
+            DeleteObject(mask);
+            return result;
+        }
+
+        private static void InstallCursor(IntPtr c, uint id)
+        {
+            if (c != IntPtr.Zero && !SetSystemCursor(c, id)) DestroyCursor(c);
+        }
+
+        private void ApplyOpacity(double opacity)
+        {
+            int f = (int)(opacity * 256.0 + 0.5);
+            if (f < 0) f = 0;
+            if (f > 256) f = 256;
+            if (f == _lastFactor) return;
+            _lastFactor = f;
+
+            lock (_cursorApiLock)
+            {
+                if (_state == FadeState.Visible) return;
+                for (int i = 0; i < _snaps.Count; i++)
+                {
+                    CursorSnap s = _snaps[i];
+                    if (!s.Valid) continue;
+
+                    if (s.Mono)
+                    {
+                        bool shouldBlank = (f < 128);
+                        if (shouldBlank && !s.MonoBlanked)
+                        {
+                            InstallCursor(BuildBlankMonoCursor(s), s.Id);
+                            s.MonoBlanked = true;
+                        }
+                        else if (!shouldBlank && s.MonoBlanked && s.Orig != IntPtr.Zero)
+                        {
+                            InstallCursor(CopyIcon(s.Orig), s.Id);
+                            s.MonoBlanked = false;
+                        }
+                        continue;
+                    }
+                    InstallCursor(BuildCursor(s, f), s.Id);
+                }
+            }
+        }
+
+        private void FreeSnaps()
+        {
+            for (int i = 0; i < _snaps.Count; i++)
+            {
+                if (_snaps[i].Orig != IntPtr.Zero) DestroyCursor(_snaps[i].Orig);
+            }
+            _snaps.Clear();
+        }
+
+        public void Dispose()
+        {
+            if (_timer != null) { _timer.Stop(); _timer.Dispose(); _timer = null; }
+            RestoreImmediate();
+        }
+
+        [StructLayout(LayoutKind.Sequential)] private struct POINT { public int x, y; }
+        [StructLayout(LayoutKind.Sequential)] private struct ICONINFO { public bool fIcon; public int xHotspot, yHotspot; public IntPtr hbmMask, hbmColor; }
+        [StructLayout(LayoutKind.Sequential)] private struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
+        [StructLayout(LayoutKind.Sequential)] private struct BITMAPINFO { public BITMAPINFOHEADER bmiHeader; public int bmiColors; }
+        [StructLayout(LayoutKind.Sequential)] private struct BITMAP_INFO { public int bmType, bmWidth, bmHeight, bmWidthBytes; public ushort bmPlanes, bmBitsPixel; public IntPtr bmBits; }
+
+        [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT lpPoint);
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadCursorW(IntPtr hInstance, IntPtr lpCursorName);
+        [DllImport("user32.dll")] private static extern bool GetIconInfo(IntPtr hIcon, out ICONINFO piconinfo);
+        [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr CopyIcon(IntPtr hIcon);
+        [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr CreateIconIndirect(ref ICONINFO piconinfo);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool SetSystemCursor(IntPtr hcur, uint id);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool DestroyCursor(IntPtr hCursor);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
+        [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+        [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern int GetObjectW(IntPtr hgdiobj, int cbBuffer, out BITMAP_INFO lpvObject);
+        [DllImport("gdi32.dll")] private static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint uStartScan, uint cScanLines, [Out] int[] lpvBits, ref BITMAPINFO lpbi, uint uUsage);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFO pbmi, uint iUsage, out IntPtr ppvBits, IntPtr hSection, uint dwOffset);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateBitmap(int nWidth, int nHeight, uint cPlanes, uint cBitsPerPel, byte[] lpvBits);
+        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr hObject);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
+    }
+
+    // System-wide Global Hotkey listener (works even when Settings is hidden in the tray)
+    public class GlobalHotkeyManager : NativeWindow, IDisposable
+    {
+        public const int ID_PAUSE_ALL = 1;
+        public const int ID_TOGGLE_SHAKE = 2;
+        public const int ID_TOGGLE_BLUR = 3;
+        public const int ID_TOGGLE_FADE = 4;
+
+        private const int WM_HOTKEY = 0x0312;
+        private const uint MOD_ALT = 0x0001;
+        private const uint MOD_CONTROL = 0x0002;
+        private const uint MOD_SHIFT = 0x0004;
+        private const uint MOD_WIN = 0x0008;
+        private const uint MOD_NOREPEAT = 0x4000;
+
+        private HashSet<int> _registeredIds = new HashSet<int>();
+        private Dictionary<int, bool> _conflicts = new Dictionary<int, bool>();
+
+        public event Action<int> HotkeyPressed;
+
+        public GlobalHotkeyManager()
+        {
+            CreateHandle(new CreateParams());
+        }
+
+        public bool HasConflict(int id)
+        {
+            bool c;
+            return _conflicts.TryGetValue(id, out c) && c;
+        }
+
+        public void ApplyConfig(AppConfig config)
+        {
+            UnregisterAll();
+            _conflicts.Clear();
+            if (!config.GlobalHotkeysEnabled || Handle == IntPtr.Zero) return;
+
+            TryRegister(ID_PAUSE_ALL, config.HkPauseAll);
+            TryRegister(ID_TOGGLE_SHAKE, config.HkToggleShake);
+            TryRegister(ID_TOGGLE_BLUR, config.HkToggleBlur);
+            TryRegister(ID_TOGGLE_FADE, config.HkToggleFade);
+        }
+
+        private void TryRegister(int id, string shortcut)
+        {
+            if (string.IsNullOrEmpty(shortcut)) return;
+            uint mods, vk;
+            if (!TryParseShortcut(shortcut, out mods, out vk))
+            {
+                _conflicts[id] = true;
+                return;
+            }
+            if (RegisterHotKey(Handle, id, mods | MOD_NOREPEAT, vk))
+            {
+                _registeredIds.Add(id);
+                _conflicts[id] = false;
+            }
+            else
+            {
+                _conflicts[id] = true;
+            }
+        }
+
+        public static bool TryParseShortcut(string text, out uint modifiers, out uint vk)
+        {
+            modifiers = 0;
+            vk = 0;
+            if (string.IsNullOrEmpty(text)) return false;
+
+            string[] parts = text.Split('+');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string p = parts[i].Trim();
+                if (p.Length == 0) continue;
+                if (string.Equals(p, "Ctrl", StringComparison.OrdinalIgnoreCase) || string.Equals(p, "Control", StringComparison.OrdinalIgnoreCase))
+                    modifiers |= MOD_CONTROL;
+                else if (string.Equals(p, "Alt", StringComparison.OrdinalIgnoreCase))
+                    modifiers |= MOD_ALT;
+                else if (string.Equals(p, "Shift", StringComparison.OrdinalIgnoreCase))
+                    modifiers |= MOD_SHIFT;
+                else if (string.Equals(p, "Win", StringComparison.OrdinalIgnoreCase))
+                    modifiers |= MOD_WIN;
+                else
+                {
+                    Keys k;
+                    if (p.Length == 1 && p[0] >= '0' && p[0] <= '9')
+                        k = (Keys)((int)Keys.D0 + (p[0] - '0'));
+                    else if (!Enum.TryParse(p, true, out k))
+                        return false;
+                    vk = (uint)(k & Keys.KeyCode);
+                }
+            }
+            return vk != 0;
+        }
+
+        private void UnregisterAll()
+        {
+            if (Handle != IntPtr.Zero)
+            {
+                foreach (int id in _registeredIds) UnregisterHotKey(Handle, id);
+            }
+            _registeredIds.Clear();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_HOTKEY)
+            {
+                int id = m.WParam.ToInt32();
+                if (HotkeyPressed != null) HotkeyPressed(id);
+            }
+            base.WndProc(ref m);
+        }
+
+        public void Dispose()
+        {
+            UnregisterAll();
+            if (Handle != IntPtr.Zero) DestroyHandle();
+        }
+
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    }
+
     public class SettingsForm : Form, IMessageFilter
     {
         private AppConfig _config;
         private Action _onPreview;
         private Action _onToggleShakePause;
         private Action _onTogglePauseAll;
+        private Action _onConfigChanged;
         private Func<bool> _isShakePausedGetter;
         private Func<bool> _isAllPausedGetter;
+        private Func<int, bool> _isHotkeyConflictGetter;
 
         private ToolTip _toolTip;
         private bool _darkMode;
@@ -2737,7 +3538,7 @@ namespace ShakeCursor
         private string _activePage = "Home";
 
         private System.Windows.Forms.Timer _navAnimTimer;
-        private int _navStartW = 216, _navTargetW = 216;
+        private int _navStartW = 228, _navTargetW = 228;
         private long _navStartTick = 0;
 
         private System.Windows.Forms.Timer _pageAnimTimer;
@@ -2788,7 +3589,7 @@ namespace ShakeCursor
 
         private UpdateStatusControl _homeUpdateStatus;
         private UpdateStatusControl _settingsUpdateStatus;
-        private Label _lblHomeShakeStatus, _lblHomeBlurStatus, _lblHomeFsStatus;
+        private Label _lblHomeShakeStatus, _lblHomeBlurStatus, _lblHomeFadeStatus, _lblHomeHotkeysStatus, _lblHomeFsStatus;
         private FluentButton _btnHomeCheck, _btnCheckUpdate, _btnReset, _btnPreview, _btnPause, _btnHide;
 
         private ToggleSwitch _tglShakeEnabled;
@@ -2798,6 +3599,14 @@ namespace ShakeCursor
         private ToggleSwitch _tglBlurEnabled, _tglBlurHideFast;
         private FluentSlider _trkBlurOpacity, _trkBlurTrailMs, _trkBlurDrawSpeed, _trkBlurHideSpeed;
         private Label _valBlurOpacity, _valBlurTrailMs, _valBlurDrawSpeed, _valBlurHideSpeed;
+
+        private ToggleSwitch _tglFadeEnabled;
+        private FluentSlider _trkFadeTimeout, _trkFadeDuration, _trkFadeMinOpacity;
+        private Label _valFadeTimeout, _valFadeDuration, _valFadeMinOpacity;
+
+        private ToggleSwitch _tglHotkeysEnabled;
+        private FluentHotkeyBox _hkPauseAll, _hkToggleShake, _hkToggleBlur, _hkToggleFade;
+        private Label _lblHkConflictNote;
 
         private ToggleSwitch _tglAutoPauseFs, _tglAutoUpdate;
         private FluentDropdown _cmbTheme;
@@ -2812,6 +3621,8 @@ namespace ShakeCursor
         private List<ToggleSwitch> _toggles = new List<ToggleSwitch>();
         private List<FluentButton> _buttons = new List<FluentButton>();
         private List<PillBadge> _badges = new List<PillBadge>();
+        private List<FluentHotkeyBox> _hotkeyBoxes = new List<FluentHotkeyBox>();
+        private List<LinkLabel> _links = new List<LinkLabel>();
 
         private static bool _hasShownEightShakePrompt = false;
         private int _aboutClickCount = 0;
@@ -2824,14 +3635,16 @@ namespace ShakeCursor
             }
         }
 
-        public SettingsForm(AppConfig config, Action onPreview, Action onToggleShakePause, Action onTogglePauseAll, Func<bool> isShakePausedGetter, Func<bool> isAllPausedGetter)
+        public SettingsForm(AppConfig config, Action onPreview, Action onToggleShakePause, Action onTogglePauseAll, Action onConfigChanged, Func<bool> isShakePausedGetter, Func<bool> isAllPausedGetter, Func<int, bool> isHotkeyConflictGetter)
         {
             _config = config;
             _onPreview = onPreview;
             _onToggleShakePause = onToggleShakePause;
             _onTogglePauseAll = onTogglePauseAll;
+            _onConfigChanged = onConfigChanged;
             _isShakePausedGetter = isShakePausedGetter;
             _isAllPausedGetter = isAllPausedGetter;
+            _isHotkeyConflictGetter = isHotkeyConflictGetter;
             _darkMode = ThemeHelper.ResolveDarkMode(_config.ThemeMode);
 
             _saveTimer = new System.Windows.Forms.Timer { Interval = 350 };
@@ -2908,7 +3721,7 @@ namespace ShakeCursor
 
         private void BuildLayout()
         {
-            _sidebar = new SidebarPanel { Dock = DockStyle.Left, Width = 216 };
+            _sidebar = new SidebarPanel { Dock = DockStyle.Left, Width = 228 };
             _sidebar.Paint += OnSidebarPaint;
             _sidebar.Resize += delegate
             {
@@ -2925,9 +3738,9 @@ namespace ShakeCursor
             _btnToggleNav.Click += delegate { ToggleNav(); };
             _sidebar.Controls.Add(_btnToggleNav);
 
-            string[] navKeys = new string[] { "Home", "Shake", "Effects", "Settings" };
-            string[] navIcons = new string[] { "\u2302", "\u2316", "\u2728", "\u2699" };
-            string[] navLabels = new string[] { "Home", "Shake Detection", "Pointer Motion Blur", "Settings" };
+            string[] navKeys = new string[] { "Home", "Shake", "Effects", "Fade", "Marquee", "Hotkeys", "Settings" };
+            string[] navIcons = new string[] { "\u2302", "\u2316", "\u2728", "\u25CC", "\u25A2", "\u2328", "\u2699" };
+            string[] navLabels = new string[] { "Home", "Shake Detection", "Pointer Motion Blur", "Cursor Idle Fade", "Desktop Marquee Fade", "Global Hotkeys", "Settings" };
             int ny = 58;
             for (int i = 0; i < navKeys.Length; i++)
             {
@@ -2937,7 +3750,7 @@ namespace ShakeCursor
                     IconGlyph = navIcons[i],
                     LabelText = navLabels[i],
                     Location = new Point(8, ny),
-                    Size = new Size(200, 36)
+                    Size = new Size(212, 36)
                 };
                 b.Click += delegate { SwitchPage(key); };
                 _navButtons[key] = b;
@@ -2949,19 +3762,15 @@ namespace ShakeCursor
             btnAboutNav.Click += delegate
             {
                 SwitchPage("About");
+                // Secret Easter Egg: Click the About button 10 times to trigger this hidden popup.
+                // Hello code inspector! You found the easter egg right here in the source too.
                 _aboutClickCount++;
                 if (_aboutClickCount >= 10)
                 {
                     _aboutClickCount = 0;
                     MessageBox.Show(this,
-                        "STRUCTURAL INTEGRITY REPORT - SHAKECURSOR\n\n" +
-                        "• Cast Type: Single-File Monolithic C# (.NET 4.x)\n" +
-                        "• Concrete Grade: M40 (Zero External DLLs)\n" +
-                        "• Slump Value: 0 mm (Zero Bloat, < 100 KB)\n" +
-                        "• Dead Load: ~0.7 MB Idle RAM | 0% Idle CPU\n" +
-                        "• Design Code: IS 456:2000 (Factor of Safety: 1.5)\n\n" +
-                        "\"Engineered by a Civil Engineer - built to survive a 9.0 magnitude mouse shake.\"",
-                        "Secret Unlocked: QC Inspection Passed",
+                        "You have found a easter egg. Nothing else to see here.",
+                        "Secret popup",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
                 }
@@ -3019,6 +3828,9 @@ namespace ShakeCursor
             BuildHomePage();
             BuildShakePage();
             BuildEffectsPage();
+            BuildFadePage();
+            BuildMarqueePage();
+            BuildHotkeysPage();
             BuildSettingsPage();
             BuildAboutPage();
         }
@@ -3064,7 +3876,7 @@ namespace ShakeCursor
         {
             _navExpanded = !_navExpanded;
             _navStartW = _sidebar.Width;
-            _navTargetW = _navExpanded ? 216 : 56;
+            _navTargetW = _navExpanded ? 228 : 56;
             _navStartTick = Stopwatch.GetTimestamp();
             _navAnimTimer.Start();
         }
@@ -3113,10 +3925,13 @@ namespace ShakeCursor
             if (page == "Home") _lblPageTitle.Text = "ShakeCursor Settings  v" + AppInfo.Version;
             else if (page == "Shake") _lblPageTitle.Text = "Shake Detection";
             else if (page == "Effects") _lblPageTitle.Text = "Pointer Motion Blur";
+            else if (page == "Fade") _lblPageTitle.Text = "Cursor Idle Fade";
+            else if (page == "Marquee") _lblPageTitle.Text = "Desktop Marquee Fade";
+            else if (page == "Hotkeys") _lblPageTitle.Text = "Global Hotkeys";
             else if (page == "Settings") _lblPageTitle.Text = "Settings";
             else if (page == "About") _lblPageTitle.Text = "About";
 
-            _pageBadge.Visible = (page == "Effects");
+            _pageBadge.Visible = (page == "Effects" || page == "Fade");
             if (_pageBadge.Visible) _pageBadge.Location = new Point(_lblPageTitle.Left + _lblPageTitle.TextPixelWidth + 10, 12);
 
             foreach (KeyValuePair<string, FluentNavButton> kv in _navButtons)
@@ -3199,10 +4014,12 @@ namespace ShakeCursor
 
             AddDashboardCard(p, "\u2316", "Shake-to-Locate", "Active", 0, 92, true, out _lblHomeShakeStatus, delegate { SwitchPage("Shake"); });
             AddDashboardCard(p, "\u2728", "Pointer Motion Blur", "Disabled", 296, 92, false, out _lblHomeBlurStatus, delegate { SwitchPage("Effects"); });
-            AddDashboardCard(p, "\u23F8", "Fullscreen Auto-Pause", "Enabled", 0, 182, true, out _lblHomeFsStatus, delegate { SwitchPage("Settings"); });
+            AddDashboardCard(p, "\u25CC", "Cursor Idle Fade", "Disabled", 0, 182, true, out _lblHomeFadeStatus, delegate { SwitchPage("Fade"); });
+            AddDashboardCard(p, "\u2328", "Global Hotkeys", "Disabled", 296, 182, false, out _lblHomeHotkeysStatus, delegate { SwitchPage("Hotkeys"); });
+            AddDashboardCard(p, "\u23F8", "Fullscreen Auto-Pause", "Enabled", 0, 272, true, out _lblHomeFsStatus, delegate { SwitchPage("Settings"); });
             Label dummy;
-            AddDashboardCard(p, "\u2699", "Settings & Theme", "Configure", 296, 182, false, out dummy, delegate { SwitchPage("Settings"); });
-            page.SetContentHeight(276);
+            AddDashboardCard(p, "\u2699", "Settings & Theme", "Configure", 296, 272, false, out dummy, delegate { SwitchPage("Settings"); });
+            page.SetContentHeight(366);
         }
 
         private void AddDashboardCard(Panel parent, string icon, string title, string status, int x, int y, bool isLeft, out Label statusLabel, EventHandler onClick)
@@ -3267,6 +4084,124 @@ namespace ShakeCursor
             page.SetContentHeight(y + 12);
         }
 
+        private void BuildFadePage()
+        {
+            FluentScrollPanel page = CreatePageContainer();
+            _pages["Fade"] = page;
+            Panel p = page.ContentPanel;
+
+            int y = 0;
+            y = AddToggleCard(p, "\u25CC", "Enable Cursor Idle Fade", "Smoothly fades the mouse cursor out when idle and restores it instantly on movement.", "Captures standard system cursors and steps straight alpha down after inactivity.", y, out _tglFadeEnabled);
+            y = AddSliderCard(p, "\u23F1", "Idle Timeout", "Seconds of inactivity before the cursor begins fading out.", "Inactivity delay (1 s to 60 s). Default: 10 s.", 1, 60, 5, 1, y, out _trkFadeTimeout, out _valFadeTimeout);
+            y = AddSliderCard(p, "\u231B", "Fade Duration", "How smoothly and slowly the cursor fades out.", "Fade animation duration (0 ms to 3000 ms). 0 ms hides instantly. Default: 600 ms.", 0, 3000, 100, 50, y, out _trkFadeDuration, out _valFadeDuration);
+            y = AddSliderCard(p, "\u25D0", "Minimum Opacity", "Resting opacity once fully faded (0% hides completely).", "Target faded opacity (0% to 90%). Default: 0%.", 0, 90, 5, 5, y, out _trkFadeMinOpacity, out _valFadeMinOpacity);
+            page.SetContentHeight(y + 12);
+        }
+
+        private void BuildMarqueePage()
+        {
+            FluentScrollPanel page = CreatePageContainer();
+            _pages["Marquee"] = page;
+            Panel p = page.ContentPanel;
+
+            FluentCard notice = AddCard(p, 0, 580, 224);
+
+            Label lblIcon = new Label { Text = "\u26A0", Font = new Font("Segoe UI Symbol", 22F), Location = new Point(22, 20), Size = new Size(40, 38) };
+            Label lblHead = new Label { Text = "SITE UNDER CONSTRUCTION - FORMWORK IN PROGRESS", Font = new Font("Segoe UI", 11F, FontStyle.Bold), Location = new Point(68, 22), Size = new Size(490, 26) };
+            Label lblSub = new Label { Text = "Status: Excavation & Structural Design Phase (Target: Upcoming Release)", Font = new Font("Segoe UI", 8.8F), Location = new Point(68, 48), Size = new Size(490, 20) };
+
+            Label lblBody = new Label
+            {
+                Text = "Desktop Marquee Fade (inspired by Twilight0Sparkle) is currently being surveyed.\n\n" +
+                       "- Foundation layout and selection-box fade detailing are still on the drafting board.\n" +
+                       "- Shuttering, reinforcement checks, and 28-day curing are pending before opening\n" +
+                       "  this section to live desktop traffic.\n\n" +
+                       "Hard hat required beyond this point. Check back in a future ShakeCursor release!",
+                Font = new Font("Segoe UI", 9.1F),
+                Location = new Point(24, 84),
+                Size = new Size(534, 124)
+            };
+
+            notice.Controls.Add(lblIcon);
+            notice.Controls.Add(lblHead);
+            notice.Controls.Add(lblSub);
+            notice.Controls.Add(lblBody);
+            _titleLabels.Add(lblIcon);
+            _titleLabels.Add(lblHead);
+            _descLabels.Add(lblSub);
+            _titleLabels.Add(lblBody);
+            page.SetContentHeight(244);
+        }
+
+        private void BuildHotkeysPage()
+        {
+            FluentScrollPanel page = CreatePageContainer();
+            _pages["Hotkeys"] = page;
+            Panel p = page.ContentPanel;
+
+            int y = 0;
+            FluentCard warnCard = AddCard(p, y, 580, 74);
+            Label wIcon = new Label { Text = "\u26A0", Font = new Font("Segoe UI Symbol", 14F), Location = new Point(16, 22), Size = new Size(28, 28), ForeColor = Color.FromArgb(255, 162, 32) };
+            Label wTitle = new Label { Text = "Shortcut Collision Warning", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(48, 12), Size = new Size(510, 20), ForeColor = Color.FromArgb(255, 162, 32) };
+            Label wDesc = new Label { Text = "Global hotkeys override system-wide input and may collide with Windows or app shortcuts if chosen carelessly. Click a shortcut box to record, Esc to cancel, or Clear to disable.", Font = new Font("Segoe UI", 8.2F), Location = new Point(48, 33), Size = new Size(514, 34) };
+            warnCard.Controls.Add(wIcon); warnCard.Controls.Add(wTitle); warnCard.Controls.Add(wDesc);
+            _descLabels.Add(wDesc);
+            y += 84;
+
+            y = AddToggleCard(p, "\u2328", "Enable Global Hotkeys", "Register system-wide shortcuts to pause or toggle features without opening the tray.", "Turn off to unregister all global hotkeys immediately.", y, out _tglHotkeysEnabled);
+            y = AddHotkeyCard(p, "\u23EF", "Pause / Resume All", "Toggle Shake-to-Locate, Motion Blur, and Idle Fade together.", y, out _hkPauseAll, delegate { _config.HkPauseAll = _hkPauseAll.Shortcut; OnHotkeyEdited(); });
+            y = AddHotkeyCard(p, "\u2316", "Toggle Shake-to-Locate", "Enable or pause Shake-to-Locate cursor enlargement.", y, out _hkToggleShake, delegate { _config.HkToggleShake = _hkToggleShake.Shortcut; OnHotkeyEdited(); });
+            y = AddHotkeyCard(p, "\u2728", "Toggle Pointer Motion Blur", "Turn Pointer Motion Blur on or off.", y, out _hkToggleBlur, delegate { _config.HkToggleBlur = _hkToggleBlur.Shortcut; OnHotkeyEdited(); });
+            y = AddHotkeyCard(p, "\u25CC", "Toggle Cursor Idle Fade", "Turn Cursor Idle Fade on or off.", y, out _hkToggleFade, delegate { _config.HkToggleFade = _hkToggleFade.Shortcut; OnHotkeyEdited(); });
+
+            _lblHkConflictNote = new Label { Text = "", Font = new Font("Segoe UI", 8.5F, FontStyle.Bold), ForeColor = Color.FromArgb(255, 110, 100), Location = new Point(6, y + 2), Size = new Size(568, 22) };
+            p.Controls.Add(_lblHkConflictNote);
+            page.SetContentHeight(y + 34);
+        }
+
+        private int AddHotkeyCard(Panel parent, string icon, string title, string desc, int topY, out FluentHotkeyBox box, EventHandler onChanged)
+        {
+            FluentCard card = AddCard(parent, topY, 580, 68);
+            Label li = new Label { Text = icon, Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 20), Size = new Size(26, 26) };
+            Label lt = new Label { Text = title, Font = new Font("Segoe UI", 9.6F, FontStyle.Bold), Location = new Point(48, 13), Size = new Size(290, 20) };
+            Label ld = new Label { Text = desc, Font = new Font("Segoe UI", 8.2F), Location = new Point(48, 36), Size = new Size(300, 18) };
+
+            FluentHotkeyBox hk = new FluentHotkeyBox { Location = new Point(358, 19), Size = new Size(140, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            hk.ShortcutChanged += onChanged;
+            box = hk;
+
+            FluentButton btnClear = CreateButton("Clear", 506, 19, 58, 30, false);
+            btnClear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnClear.Click += delegate { hk.Shortcut = ""; onChanged(hk, EventArgs.Empty); };
+
+            card.Controls.Add(li); card.Controls.Add(lt); card.Controls.Add(ld); card.Controls.Add(hk); card.Controls.Add(btnClear);
+            _titleLabels.Add(li); _titleLabels.Add(lt); _descLabels.Add(ld); _hotkeyBoxes.Add(hk);
+            return topY + 78;
+        }
+
+        private void OnHotkeyEdited()
+        {
+            _config.Save();
+            if (_onConfigChanged != null) _onConfigChanged();
+            RefreshHotkeyConflicts();
+            UpdateHomeSummaries();
+        }
+
+        public void RefreshHotkeyConflicts()
+        {
+            if (_isHotkeyConflictGetter == null || _hkPauseAll == null) return;
+            _hkPauseAll.HasConflict = _isHotkeyConflictGetter(GlobalHotkeyManager.ID_PAUSE_ALL); _hkPauseAll.Invalidate();
+            _hkToggleShake.HasConflict = _isHotkeyConflictGetter(GlobalHotkeyManager.ID_TOGGLE_SHAKE); _hkToggleShake.Invalidate();
+            _hkToggleBlur.HasConflict = _isHotkeyConflictGetter(GlobalHotkeyManager.ID_TOGGLE_BLUR); _hkToggleBlur.Invalidate();
+            _hkToggleFade.HasConflict = _isHotkeyConflictGetter(GlobalHotkeyManager.ID_TOGGLE_FADE); _hkToggleFade.Invalidate();
+
+            bool anyConflict = _hkPauseAll.HasConflict || _hkToggleShake.HasConflict || _hkToggleBlur.HasConflict || _hkToggleFade.HasConflict;
+            if (_lblHkConflictNote != null)
+            {
+                _lblHkConflictNote.Text = anyConflict ? "Red boxes indicate shortcuts already reserved by Windows or another app. Pick a different combo." : "";
+            }
+        }
+
         private void BuildSettingsPage()
         {
             FluentScrollPanel page = CreatePageContainer();
@@ -3306,16 +4241,29 @@ namespace ShakeCursor
             _pages["About"] = page;
             Panel p = page.ContentPanel;
 
-            FluentCard card = AddCard(p, 0, 580, 182);
+            FluentCard card = AddCard(p, 0, 580, 266);
             Label l1 = new Label { Text = "ShakeCursor", Font = new Font("Segoe UI", 15F, FontStyle.Bold), Location = new Point(20, 18), Size = new Size(300, 30) };
-            Label l2 = new Label { Text = "Version " + AppInfo.Version + "  •  Built from a single C# source file (.NET Framework 4.x)", Font = new Font("Segoe UI", 9F), Location = new Point(20, 50), Size = new Size(510, 20) };
-            Label l3 = new Label { Text = "Idea & Design: Aneek (Aneek1234)\nPointer Motion Blur inspired by sidlikesgrapess\nCoded with Gemini", Font = new Font("Segoe UI", 9.2F), Location = new Point(20, 80), Size = new Size(510, 56) };
-            _lnkRepo = new LinkLabel { Text = AppInfo.RepoUrl, Location = new Point(20, 144), Size = new Size(380, 20) };
-            _lnkRepo.LinkClicked += delegate { try { Process.Start(AppInfo.RepoUrl); } catch { } };
+            Label l2 = new Label { Text = "Version " + AppInfo.Version + "  •  Built from a single C# source file (.NET Framework 4.x)", Font = new Font("Segoe UI", 9F), Location = new Point(20, 50), Size = new Size(530, 20) };
+            Label l3 = new Label { Text = "Idea & Design: Aneek (Aneek1234)  •  Coded with Gemini", Font = new Font("Segoe UI", 9.2F, FontStyle.Bold), Location = new Point(20, 78), Size = new Size(530, 20) };
 
-            card.Controls.Add(l1); card.Controls.Add(l2); card.Controls.Add(l3); card.Controls.Add(_lnkRepo);
-            _titleLabels.Add(l1); _descLabels.Add(l2); _titleLabels.Add(l3);
-            page.SetContentHeight(200);
+            _lnkRepo = AddCreditLink(card, "ShakeCursor GitHub: " + AppInfo.RepoUrl, AppInfo.RepoUrl, 108);
+            Label lCredits = new Label { Text = "Feature Credits & Inspirations:", Font = new Font("Segoe UI", 9.2F, FontStyle.Bold), Location = new Point(20, 140), Size = new Size(530, 20) };
+            AddCreditLink(card, "Pointer Motion Blur inspired by sidlikesgrapess (github.com/sidlikesgrapess/CursorMotionBlur)", "https://github.com/sidlikesgrapess/CursorMotionBlur", 166);
+            AddCreditLink(card, "Cursor Idle Fade inspired by Nuzza (github.com/Nuzza)", "https://github.com/Nuzza", 192);
+            AddCreditLink(card, "Desktop Marquee Fade inspired by Twilight0Sparkle (github.com/Twilight0Sparkle)", "https://github.com/Twilight0Sparkle", 218);
+
+            card.Controls.Add(l1); card.Controls.Add(l2); card.Controls.Add(l3); card.Controls.Add(lCredits);
+            _titleLabels.Add(l1); _descLabels.Add(l2); _titleLabels.Add(l3); _titleLabels.Add(lCredits);
+            page.SetContentHeight(284);
+        }
+
+        private LinkLabel AddCreditLink(Control parent, string text, string url, int y)
+        {
+            LinkLabel lnk = new LinkLabel { Text = text, Location = new Point(20, y), Size = new Size(540, 20) };
+            lnk.LinkClicked += delegate { try { Process.Start(url); } catch { } };
+            parent.Controls.Add(lnk);
+            _links.Add(lnk);
+            return lnk;
         }
 
         private FluentCard AddCard(Panel parent, int topY, int width, int height)
@@ -3388,11 +4336,23 @@ namespace ShakeCursor
             _tglBlurHideFast.SetCheckedImmediate(_config.BlurHideWhenFast);
             _trkBlurHideSpeed.Value = _config.BlurHideSpeedCm;
 
+            _tglFadeEnabled.SetCheckedImmediate(_config.IdleFadeEnabled);
+            _trkFadeTimeout.Value = _config.IdleFadeTimeoutSec;
+            _trkFadeDuration.Value = _config.IdleFadeDurationMs;
+            _trkFadeMinOpacity.Value = _config.IdleFadeMinOpacity;
+
+            _tglHotkeysEnabled.SetCheckedImmediate(_config.GlobalHotkeysEnabled);
+            _hkPauseAll.Shortcut = _config.HkPauseAll;
+            _hkToggleShake.Shortcut = _config.HkToggleShake;
+            _hkToggleBlur.Shortcut = _config.HkToggleBlur;
+            _hkToggleFade.Shortcut = _config.HkToggleFade;
+
             _tglAutoPauseFs.SetCheckedImmediate(_config.AutoPauseFullscreen);
             _tglAutoUpdate.SetCheckedImmediate(_config.AutoCheckUpdates);
             _cmbTheme.SelectedItem = _config.ThemeMode;
 
             UpdateLabels();
+            RefreshHotkeyConflicts();
             UpdateHomeSummaries();
             _isSyncing = false;
         }
@@ -3410,6 +4370,10 @@ namespace ShakeCursor
             _valBlurTrailMs.Text = _trkBlurTrailMs.Value + " ms";
             _valBlurDrawSpeed.Text = _trkBlurDrawSpeed.Value + " cm/s";
             _valBlurHideSpeed.Text = _trkBlurHideSpeed.Value + " cm/s";
+
+            _valFadeTimeout.Text = _trkFadeTimeout.Value + " s";
+            _valFadeDuration.Text = _trkFadeDuration.Value + " ms";
+            _valFadeMinOpacity.Text = _trkFadeMinOpacity.Value + "%";
         }
 
         private void UpdateHomeSummaries()
@@ -3418,6 +4382,8 @@ namespace ShakeCursor
             bool shakePaused = _isShakePausedGetter != null && _isShakePausedGetter();
             _lblHomeShakeStatus.Text = shakePaused ? "Paused" : "Enabled  •  " + _config.EnlargedSize + " px";
             _lblHomeBlurStatus.Text = _config.MotionBlurEnabled ? "Enabled  •  " + _config.BlurTrailOpacity + "%" : "Disabled";
+            if (_lblHomeFadeStatus != null) _lblHomeFadeStatus.Text = _config.IdleFadeEnabled ? "Enabled  •  " + _config.IdleFadeTimeoutSec + " s" : "Disabled";
+            if (_lblHomeHotkeysStatus != null) _lblHomeHotkeysStatus.Text = _config.GlobalHotkeysEnabled ? "Active" : "Disabled";
             _lblHomeFsStatus.Text = _config.AutoPauseFullscreen ? "Enabled" : "Disabled";
         }
 
@@ -3442,9 +4408,13 @@ namespace ShakeCursor
             }
             _config.MotionBlurEnabled = _tglBlurEnabled.Checked;
             _config.BlurHideWhenFast = _tglBlurHideFast.Checked;
+            _config.IdleFadeEnabled = _tglFadeEnabled.Checked;
+            _config.GlobalHotkeysEnabled = _tglHotkeysEnabled.Checked;
             _config.AutoPauseFullscreen = _tglAutoPauseFs.Checked;
             _config.AutoCheckUpdates = _tglAutoUpdate.Checked;
             _config.Save();
+            if (_onConfigChanged != null) _onConfigChanged();
+            RefreshHotkeyConflicts();
             RefreshPauseState();
         }
 
@@ -3464,7 +4434,13 @@ namespace ShakeCursor
             _config.BlurTrailMs = _trkBlurTrailMs.Value;
             _config.BlurDrawSpeedCm = _trkBlurDrawSpeed.Value;
             _config.BlurHideSpeedCm = _trkBlurHideSpeed.Value;
+
+            _config.IdleFadeTimeoutSec = _trkFadeTimeout.Value;
+            _config.IdleFadeDurationMs = _trkFadeDuration.Value;
+            _config.IdleFadeMinOpacity = _trkFadeMinOpacity.Value;
+
             ScheduleSave();
+            if (_onConfigChanged != null) _onConfigChanged();
             UpdateHomeSummaries();
 
             if (sender == _trkReversals && _config.ShakeThreshold == 8 && !_hasShownEightShakePrompt && _config.TimeWindowMs < 1000)
@@ -3553,12 +4529,12 @@ namespace ShakeCursor
             _lblPageTitle.ForeColor = fg;
             _lblPageTitle.Invalidate();
             Opacity = 1.0;
-            if (_lnkRepo != null)
+            Color linkCol = _darkMode ? Color.FromArgb(72, 206, 255) : Color.FromArgb(0, 118, 194);
+            foreach (LinkLabel lnk in _links)
             {
-                Color linkCol = _darkMode ? Color.FromArgb(72, 206, 255) : Color.FromArgb(0, 118, 194);
-                _lnkRepo.LinkColor = linkCol;
-                _lnkRepo.VisitedLinkColor = linkCol;
-                _lnkRepo.ActiveLinkColor = ControlPaint.Light(linkCol, 0.25f);
+                lnk.LinkColor = linkCol;
+                lnk.VisitedLinkColor = linkCol;
+                lnk.ActiveLinkColor = ControlPaint.Light(linkCol, 0.25f);
             }
 
             foreach (KeyValuePair<string, FluentScrollPanel> kv in _pages) kv.Value.ApplyTheme(_darkMode, _amoledMode);
@@ -3573,6 +4549,7 @@ namespace ShakeCursor
             foreach (ToggleSwitch tg in _toggles) tg.DarkMode = _darkMode;
             foreach (FluentButton b in _buttons) { b.DarkMode = _darkMode; b.AmoledMode = _amoledMode; b.Invalidate(); }
             foreach (PillBadge pb in _badges) { pb.DarkMode = _darkMode; pb.Invalidate(); }
+            foreach (FluentHotkeyBox hk in _hotkeyBoxes) { hk.DarkMode = _darkMode; hk.AmoledMode = _amoledMode; hk.Invalidate(); }
 
             if (_homeUpdateStatus != null) { _homeUpdateStatus.DarkMode = _darkMode; _homeUpdateStatus.Invalidate(); }
             if (_settingsUpdateStatus != null) { _settingsUpdateStatus.DarkMode = _darkMode; _settingsUpdateStatus.Invalidate(); }
@@ -3595,6 +4572,8 @@ namespace ShakeCursor
             _isSyncing = true;
             if (_tglShakeEnabled != null) _tglShakeEnabled.SetCheckedImmediate(!shakePaused);
             if (_tglBlurEnabled != null) _tglBlurEnabled.SetCheckedImmediate(_config.MotionBlurEnabled);
+            if (_tglFadeEnabled != null) _tglFadeEnabled.SetCheckedImmediate(_config.IdleFadeEnabled);
+            if (_tglHotkeysEnabled != null) _tglHotkeysEnabled.SetCheckedImmediate(_config.GlobalHotkeysEnabled);
             _isSyncing = false;
 
             UpdateHomeSummaries();
@@ -3650,9 +4629,12 @@ namespace ShakeCursor
 
             if (_activePage == "Shake") _config.ResetShakeDefaults();
             else if (_activePage == "Effects") _config.ResetBlurDefaults();
+            else if (_activePage == "Fade") _config.ResetFadeDefaults();
+            else if (_activePage == "Hotkeys") _config.ResetHotkeyDefaults();
             else _config.ResetDefaults();
 
             _config.Save();
+            if (_onConfigChanged != null) _onConfigChanged();
             SyncFromConfig();
             ApplyTheme();
         }
@@ -3688,20 +4670,28 @@ namespace ShakeCursor
         private AppConfig _config = new AppConfig();
         private SettingsForm _settingsForm;
         private MotionBlurEngine _blurEngine;
+        private IdleFadeEngine _idleFadeEngine;
+        private GlobalHotkeyManager _hotkeyManager;
         private readonly object _cursorApiLock = new object();
 
         private NotifyIcon _trayIcon;
         private ContextMenuStrip _trayMenu;
-        private ToolStripMenuItem _menuPause, _menuPauseBlur, _menuAutoPauseFs, _menuStartup;
-        private Icon _activeIcon, _pausedIcon;
+        private ToolStripMenuItem _menuPause, _menuPauseBlur, _menuPauseFade, _menuAutoPauseFs, _menuStartup;
+        private Icon _iconShakeOnBlurOff, _iconShakeOnBlurOn, _iconShakeOffBlurOff, _iconShakeOffBlurOn;
 
         private bool _isShakePaused = false;
         private bool _wasShakeActiveBeforePauseAll = true;
         private bool _wasBlurActiveBeforePauseAll = false;
+        private bool _wasFadeActiveBeforePauseAll = false;
         private SynchronizationContext _uiSyncContext;
 
         private const int WH_MOUSE_LL = 14;
         private const int WM_MOUSEMOVE = 0x0200;
+        private const int WM_LBUTTONDOWN = 0x0201;
+        private const int WM_RBUTTONDOWN = 0x0204;
+        private const int WM_MBUTTONDOWN = 0x0207;
+        private const int WM_MOUSEWHEEL = 0x020A;
+        private const int WM_XBUTTONDOWN = 0x020B;
         private const uint IMAGE_CURSOR = 2;
         private const uint LR_LOADFROMFILE = 0x00000010;
         private const uint SPI_SETCURSORS = 0x0057;
@@ -3728,6 +4718,7 @@ namespace ShakeCursor
             _uiSyncContext = SynchronizationContext.Current;
             AppConfig.CleanLegacyRegistryRun();
             _config.Load();
+            _isShakePaused = _config.ShakePaused;
 
             if (_config.CursorsModified)
             {
@@ -3742,6 +4733,17 @@ namespace ShakeCursor
             _blurEngine = new MotionBlurEngine(_config, _cursorApiLock, RestoreActiveCursorSizeLocked);
             _blurEngine.SetLiveCursorSize(_currentSize);
             _blurEngine.Start();
+
+            _idleFadeEngine = new IdleFadeEngine(
+                _config,
+                _cursorApiLock,
+                delegate { return _currentSize > _config.DefaultSize || (_blurEngine != null && _blurEngine.IsBlankActive); },
+                SetCursorsModifiedFlag,
+                _uiSyncContext);
+
+            _hotkeyManager = new GlobalHotkeyManager();
+            _hotkeyManager.HotkeyPressed += OnGlobalHotkeyPressed;
+            _hotkeyManager.ApplyConfig(_config);
 
             _mouseProc = HookCallback;
             _hookId = SetHook(_mouseProc);
@@ -3793,16 +4795,58 @@ namespace ShakeCursor
             });
         }
 
+        private void OnGlobalHotkeyPressed(int id)
+        {
+            if (id == GlobalHotkeyManager.ID_PAUSE_ALL) TogglePauseAll();
+            else if (id == GlobalHotkeyManager.ID_TOGGLE_SHAKE) ToggleShakePause();
+            else if (id == GlobalHotkeyManager.ID_TOGGLE_BLUR) ToggleMotionBlur();
+            else if (id == GlobalHotkeyManager.ID_TOGGLE_FADE) ToggleIdleFade();
+        }
+
+        private void OnSettingsConfigChanged()
+        {
+            if (_blurEngine != null) _blurEngine.Wake();
+            if (_idleFadeEngine != null) _idleFadeEngine.OnSettingsChanged();
+            if (_hotkeyManager != null) _hotkeyManager.ApplyConfig(_config);
+            UpdateTrayStatus();
+        }
+
+        private bool IsHotkeyConflict(int id)
+        {
+            return _hotkeyManager != null && _hotkeyManager.HasConflict(id);
+        }
+
+        private void ToggleMotionBlur()
+        {
+            _config.MotionBlurEnabled = !_config.MotionBlurEnabled;
+            _config.Save();
+            if (_blurEngine != null) _blurEngine.Wake();
+            UpdateTrayStatus();
+            if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.RefreshPauseState();
+        }
+
+        private void ToggleIdleFade()
+        {
+            _config.IdleFadeEnabled = !_config.IdleFadeEnabled;
+            _config.Save();
+            if (_idleFadeEngine != null) _idleFadeEngine.OnSettingsChanged();
+            UpdateTrayStatus();
+            if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.RefreshPauseState();
+        }
+
         private void InitTrayIcon()
         {
-            _activeIcon = CreateCursorTrayIcon(false);
-            _pausedIcon = CreateCursorTrayIcon(true);
+            _iconShakeOnBlurOff = CreateCursorTrayIcon(false, false);
+            _iconShakeOnBlurOn = CreateCursorTrayIcon(false, true);
+            _iconShakeOffBlurOff = CreateCursorTrayIcon(true, false);
+            _iconShakeOffBlurOn = CreateCursorTrayIcon(true, true);
 
             _trayMenu = new ContextMenuStrip();
             _trayMenu.Opening += delegate
             {
                 _menuPause.Text = _isShakePaused ? "Resume Shake Detection" : "Pause Shake Detection";
                 _menuPauseBlur.Text = _config.MotionBlurEnabled ? "Pause Pointer Motion Blur" : "Resume Pointer Motion Blur";
+                _menuPauseFade.Text = _config.IdleFadeEnabled ? "Pause Cursor Idle Fade" : "Resume Cursor Idle Fade";
                 _menuAutoPauseFs.Checked = _config.AutoPauseFullscreen;
                 _menuStartup.Checked = AppConfig.IsStartupEnabled();
             };
@@ -3810,15 +4854,11 @@ namespace ShakeCursor
             _menuPause = new ToolStripMenuItem("Pause Shake Detection", null, delegate { ToggleShakePause(); });
             _trayMenu.Items.Add(_menuPause);
 
-            _menuPauseBlur = new ToolStripMenuItem("Pause Pointer Motion Blur", null, delegate
-            {
-                _config.MotionBlurEnabled = !_config.MotionBlurEnabled;
-                _config.Save();
-                if (_blurEngine != null) _blurEngine.Wake();
-                UpdateTrayStatus();
-                if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.RefreshPauseState();
-            });
+            _menuPauseBlur = new ToolStripMenuItem("Pause Pointer Motion Blur", null, delegate { ToggleMotionBlur(); });
             _trayMenu.Items.Add(_menuPauseBlur);
+
+            _menuPauseFade = new ToolStripMenuItem("Pause Cursor Idle Fade", null, delegate { ToggleIdleFade(); });
+            _trayMenu.Items.Add(_menuPauseFade);
 
             _menuAutoPauseFs = new ToolStripMenuItem("Auto-Pause in Fullscreen", null, delegate
             {
@@ -3838,7 +4878,7 @@ namespace ShakeCursor
             _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add(new ToolStripMenuItem("Quit", null, delegate { ExitThread(); }));
 
-            _trayIcon = new NotifyIcon { Icon = _activeIcon, Text = "ShakeCursor (Active)", ContextMenuStrip = _trayMenu, Visible = true };
+            _trayIcon = new NotifyIcon { Icon = _iconShakeOnBlurOff, Text = "ShakeCursor (Active)", ContextMenuStrip = _trayMenu, Visible = true };
             _trayIcon.DoubleClick += delegate { ShowSettings(); };
             UpdateTrayStatus();
         }
@@ -3846,28 +4886,69 @@ namespace ShakeCursor
         private void UpdateTrayStatus()
         {
             if (_trayIcon == null) return;
-            bool allPaused = IsAllPaused();
-            _trayIcon.Icon = allPaused ? _pausedIcon : _activeIcon;
-            if (allPaused) _trayIcon.Text = "ShakeCursor (Paused)";
-            else if (_isShakePaused && _config.MotionBlurEnabled) _trayIcon.Text = "ShakeCursor (Motion Blur Only)";
-            else _trayIcon.Text = "ShakeCursor (Active)";
+            bool blurOn = _config.MotionBlurEnabled;
+            if (!_isShakePaused)
+                _trayIcon.Icon = blurOn ? _iconShakeOnBlurOn : _iconShakeOnBlurOff;
+            else
+                _trayIcon.Icon = blurOn ? _iconShakeOffBlurOn : _iconShakeOffBlurOff;
+
+            if (IsAllPaused()) _trayIcon.Text = "ShakeCursor (Paused)";
+            else
+            {
+                List<string> active = new List<string>();
+                if (!_isShakePaused) active.Add("Shake");
+                if (_config.MotionBlurEnabled) active.Add("Blur");
+                if (_config.IdleFadeEnabled) active.Add("Fade");
+                _trayIcon.Text = "ShakeCursor (" + string.Join(" + ", active.ToArray()) + ")";
+            }
         }
 
-        private static Icon CreateCursorTrayIcon(bool paused)
+        private static Point[] OffsetPoints(Point[] pts, int dx, int dy)
+        {
+            Point[] res = new Point[pts.Length];
+            for (int i = 0; i < pts.Length; i++) res[i] = new Point(pts[i].X + dx, pts[i].Y + dy);
+            return res;
+        }
+
+        private static Icon CreateCursorTrayIcon(bool shakePaused, bool blurActive)
         {
             using (Bitmap bmp = new Bitmap(16, 16))
             using (Graphics g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.None;
                 g.Clear(Color.Transparent);
-                Point[] arrow = new Point[] { new Point(1, 1), new Point(1, 13), new Point(4, 10), new Point(6, 14), new Point(8, 13), new Point(6, 9), new Point(10, 9) };
-                using (SolidBrush brush = new SolidBrush(paused ? Color.FromArgb(165, 172, 180) : Color.White))
-                using (Pen pen = new Pen(Color.FromArgb(18, 20, 24), 1f))
+
+                Point[] baseArrow = new Point[] { new Point(1, 1), new Point(1, 13), new Point(4, 10), new Point(6, 14), new Point(8, 13), new Point(6, 9), new Point(10, 9) };
+
+                if (blurActive)
                 {
-                    g.FillPolygon(brush, arrow); g.DrawPolygon(pen, arrow);
+                    // Two offset motion-blur ghost trails behind the main pointer
+                    using (SolidBrush g2 = new SolidBrush(Color.FromArgb(95, 110, 200, 255)))
+                        g.FillPolygon(g2, baseArrow);
+                    using (SolidBrush g1 = new SolidBrush(Color.FromArgb(175, 185, 232, 255)))
+                        g.FillPolygon(g1, OffsetPoints(baseArrow, 2, 0));
+
+                    Point[] leadArrow = OffsetPoints(baseArrow, 4, 0);
+                    using (SolidBrush brush = new SolidBrush(shakePaused ? Color.FromArgb(185, 192, 200) : Color.White))
+                    using (Pen pen = new Pen(Color.FromArgb(18, 20, 24), 1f))
+                    {
+                        g.FillPolygon(brush, leadArrow);
+                        g.DrawPolygon(pen, leadArrow);
+                    }
                 }
-                using (SolidBrush bg = new SolidBrush(Color.FromArgb(220, 18, 20, 24))) g.FillRectangle(bg, 8, 8, 8, 8);
-                if (!paused)
+                else
+                {
+                    using (SolidBrush brush = new SolidBrush(shakePaused ? Color.FromArgb(165, 172, 180) : Color.White))
+                    using (Pen pen = new Pen(Color.FromArgb(18, 20, 24), 1f))
+                    {
+                        g.FillPolygon(brush, baseArrow);
+                        g.DrawPolygon(pen, baseArrow);
+                    }
+                }
+
+                // Bottom-right badge reflects Shake-to-Locate active (green Play) or paused (red Pause)
+                using (SolidBrush bg = new SolidBrush(Color.FromArgb(225, 18, 20, 24))) g.FillRectangle(bg, 8, 8, 8, 8);
+                if (!shakePaused)
                 {
                     using (SolidBrush playBrush = new SolidBrush(Color.FromArgb(46, 213, 115)))
                         g.FillPolygon(playBrush, new Point[] { new Point(10, 9), new Point(10, 15), new Point(15, 12) });
@@ -3876,7 +4957,8 @@ namespace ShakeCursor
                 {
                     using (SolidBrush pauseBrush = new SolidBrush(Color.FromArgb(255, 95, 86)))
                     {
-                        g.FillRectangle(pauseBrush, 9, 9, 2, 6); g.FillRectangle(pauseBrush, 13, 9, 2, 6);
+                        g.FillRectangle(pauseBrush, 9, 9, 2, 6);
+                        g.FillRectangle(pauseBrush, 13, 9, 2, 6);
                     }
                 }
                 IntPtr hIcon = bmp.GetHicon();
@@ -3907,6 +4989,11 @@ namespace ShakeCursor
         private void SetShakePaused(bool paused)
         {
             _isShakePaused = paused;
+            if (_config.ShakePaused != paused)
+            {
+                _config.ShakePaused = paused;
+                _config.Save();
+            }
             _shakeCount = 0; _lastDirX = 0; _previewHoldUntilTick = 0;
             if (_isShakePaused)
             {
@@ -3923,7 +5010,7 @@ namespace ShakeCursor
         }
 
         private bool IsShakePaused() { return _isShakePaused; }
-        private bool IsAllPaused() { return _isShakePaused && !_config.MotionBlurEnabled; }
+        private bool IsAllPaused() { return _isShakePaused && !_config.MotionBlurEnabled && !_config.IdleFadeEnabled; }
 
         private void TogglePauseAll()
         {
@@ -3931,18 +5018,23 @@ namespace ShakeCursor
             {
                 _wasShakeActiveBeforePauseAll = !_isShakePaused;
                 _wasBlurActiveBeforePauseAll = _config.MotionBlurEnabled;
+                _wasFadeActiveBeforePauseAll = _config.IdleFadeEnabled;
                 SetShakePaused(true);
                 _config.MotionBlurEnabled = false;
+                _config.IdleFadeEnabled = false;
                 _config.Save();
                 if (_blurEngine != null) _blurEngine.Wake();
+                if (_idleFadeEngine != null) _idleFadeEngine.OnSettingsChanged();
             }
             else
             {
-                bool restoreShake = _wasShakeActiveBeforePauseAll || !_wasBlurActiveBeforePauseAll;
+                bool restoreShake = _wasShakeActiveBeforePauseAll || (!_wasBlurActiveBeforePauseAll && !_wasFadeActiveBeforePauseAll);
                 SetShakePaused(!restoreShake);
                 _config.MotionBlurEnabled = _wasBlurActiveBeforePauseAll;
+                _config.IdleFadeEnabled = _wasFadeActiveBeforePauseAll;
                 _config.Save();
                 if (_blurEngine != null) _blurEngine.Wake();
+                if (_idleFadeEngine != null) _idleFadeEngine.OnSettingsChanged();
             }
             UpdateTrayStatus();
             if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.RefreshPauseState();
@@ -3952,10 +5044,11 @@ namespace ShakeCursor
         {
             if (_settingsForm == null || _settingsForm.IsDisposed)
             {
-                _settingsForm = new SettingsForm(_config, TriggerPreview, ToggleShakePause, TogglePauseAll, IsShakePaused, IsAllPaused);
-                if (_activeIcon != null) _settingsForm.Icon = _activeIcon;
+                _settingsForm = new SettingsForm(_config, TriggerPreview, ToggleShakePause, TogglePauseAll, OnSettingsConfigChanged, IsShakePaused, IsAllPaused, IsHotkeyConflict);
+                if (_iconShakeOnBlurOff != null) _settingsForm.Icon = _iconShakeOnBlurOff;
             }
             _settingsForm.RefreshPauseState();
+            _settingsForm.RefreshHotkeyConflicts();
             _settingsForm.Show();
             _settingsForm.WindowState = FormWindowState.Normal;
             _settingsForm.Activate();
@@ -4031,6 +5124,7 @@ namespace ShakeCursor
         {
             if (_isShakePaused) return;
             if (_config.AutoPauseFullscreen && FullscreenHelper.IsFullscreenAppActive()) { _shakeCount = 0; return; }
+            if (_idleFadeEngine != null && _idleFadeEngine.IsFadedOrFading) _idleFadeEngine.RestoreImmediate();
             _previewHoldUntilTick = 0;
             StartScaleAnimation(_config.EnlargedSize);
             _lastMoveTick = Stopwatch.GetTimestamp();
@@ -4039,6 +5133,7 @@ namespace ShakeCursor
 
         private void TriggerPreview()
         {
+            if (_idleFadeEngine != null && _idleFadeEngine.IsFadedOrFading) _idleFadeEngine.RestoreImmediate();
             long now = Stopwatch.GetTimestamp();
             _previewHoldUntilTick = now + (long)(Stopwatch.Frequency * (AppConfig.TestPreviewHoldMs / 1000.0));
             _lastMoveTick = now;
@@ -4060,6 +5155,16 @@ namespace ShakeCursor
 
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
+            if (nCode >= 0)
+            {
+                int msg = wParam.ToInt32();
+                if (_idleFadeEngine != null &&
+                    (msg == WM_MOUSEMOVE || msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN ||
+                     msg == WM_MBUTTONDOWN || msg == WM_MOUSEWHEEL || msg == WM_XBUTTONDOWN))
+                {
+                    _idleFadeEngine.NotifyActivity();
+                }
+            }
             if (nCode >= 0 && wParam == (IntPtr)WM_MOUSEMOVE)
             {
                 MSLLHOOKSTRUCT hs = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
@@ -4101,13 +5206,17 @@ namespace ShakeCursor
 
         protected override void Dispose(bool disposing)
         {
+            if (_hotkeyManager != null) { _hotkeyManager.Dispose(); _hotkeyManager = null; }
+            if (_idleFadeEngine != null) { _idleFadeEngine.Dispose(); _idleFadeEngine = null; }
             if (_blurEngine != null) { _blurEngine.Dispose(); _blurEngine = null; }
             if (_resetTimer != null) { _resetTimer.Stop(); _resetTimer.Dispose(); _resetTimer = null; }
             if (_animTimer != null) { _animTimer.Stop(); _animTimer.Dispose(); _animTimer = null; }
             if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayIcon = null; }
             if (_trayMenu != null) { _trayMenu.Dispose(); _trayMenu = null; }
-            if (_activeIcon != null) { _activeIcon.Dispose(); _activeIcon = null; }
-            if (_pausedIcon != null) { _pausedIcon.Dispose(); _pausedIcon = null; }
+            if (_iconShakeOnBlurOff != null) { _iconShakeOnBlurOff.Dispose(); _iconShakeOnBlurOff = null; }
+            if (_iconShakeOnBlurOn != null) { _iconShakeOnBlurOn.Dispose(); _iconShakeOnBlurOn = null; }
+            if (_iconShakeOffBlurOff != null) { _iconShakeOffBlurOff.Dispose(); _iconShakeOffBlurOff = null; }
+            if (_iconShakeOffBlurOn != null) { _iconShakeOffBlurOn.Dispose(); _iconShakeOffBlurOn = null; }
             if (_hookId != IntPtr.Zero) { UnhookWindowsHookEx(_hookId); _hookId = IntPtr.Zero; }
             SystemParametersInfoW(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
             SetCursorsModifiedFlag(false);
