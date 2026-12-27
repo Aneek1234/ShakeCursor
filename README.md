@@ -2,11 +2,11 @@
 
 Get **macOS Shake-to-Locate cursor on Windows 11 and Windows 10** with a lightweight, zero-dependency utility built inside a **single C# file** (`.NET Framework 4.x`). Shake your mouse to enlarge the cursor, add smooth **Pointer Motion Blur**, and **auto-hide the mouse cursor when idle** with **Cursor Idle Fade**, all controlled by system-wide global hotkeys and a Fluent Design Settings UI with zero external DLLs.
 
-> **Current Release:** `v1.4.0`
+> **Current Release:** `v1.4.1`
 >
-> | Single File | Dependencies | Idle RAM | Idle CPU |
-> | :---: | :---: | :---: | :---: |
-> | **`ShakeCursor.cs`** | **0 DLLs** | **0.5 - 1.5 MB** | **0%** |
+> | Single C# File | Codebase | Dependencies | Idle RAM | Idle CPU |
+> | :---: | :---: | :---: | :---: | :---: |
+> | **`ShakeCursor.cs`** | **5,000+ lines** | **0 DLLs** | **0.5 - 1.5 MB** | **0%** |
 
 > **⚠️ Windows 11 Smart App Control False Flag Notice**
 >
@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/edb89bdf-37b6-4761-b434-39be4cf3896a
 
 ---
 
-## Features (v1.4.0)
+## Features (v1.4.1)
 
 ### Shake Mouse to Enlarge Cursor (macOS Shake-to-Locate for Windows)
 - **Scales All Standard Cursor States:** Enlarges arrow, text I-beam, hand pointer, resize arrows, crosshair, busy/working cursors, and more.

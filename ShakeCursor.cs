@@ -21,14 +21,14 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Lightweight macOS-style Shake-to-Locate cursor utility for Windows")]
 [assembly: AssemblyProduct("ShakeCursor")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Aneek")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
 
 namespace ShakeCursor
 {
     public static class AppInfo
     {
-        public const string Version = "1.4.0";
+        public const string Version = "1.4.1";
         public const string RepoUrl = "https://github.com/Aneek1234/ShakeCursor";
         public const string ReleasesPageUrl = "https://github.com/Aneek1234/ShakeCursor/releases/latest";
     }
@@ -564,7 +564,10 @@ namespace ShakeCursor
                     "HkToggleBlur=" + (HkToggleBlur ?? ""),
                     "HkToggleFade=" + (HkToggleFade ?? "")
                 };
-                File.WriteAllLines(ConfigPath, lines);
+                string tmpPath = ConfigPath + ".tmp";
+                File.WriteAllLines(tmpPath, lines);
+                if (File.Exists(ConfigPath)) File.Replace(tmpPath, ConfigPath, null);
+                else File.Move(tmpPath, ConfigPath);
             }
             catch { }
         }

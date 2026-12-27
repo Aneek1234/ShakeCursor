@@ -2,6 +2,15 @@
 
 All notable changes to **ShakeCursor** are documented in this file.
 
+## [1.4.1] - 2026-12-28
+
+> **5,000+ lines of code** maintained in a single C# file (`ShakeCursor.cs`) with zero external DLLs, **0.5 - 1.5 MB idle RAM**, and **0% idle CPU**.
+
+### Fixed
+- **Persistent Pause State Across Restarts:** Made `settings.ini` writes atomic (`File.Replace` via temp file) to prevent truncation during fast Windows shutdowns, and bumped version to `1.4.1` so the Windows Startup folder copy auto-updates cleanly.
+
+---
+
 ## [1.4.0] - 2026-12-26
 
 > Single C# source file (`ShakeCursor.cs`) with zero external DLLs, **0.5 - 1.5 MB idle RAM**, and **0% idle CPU**.
