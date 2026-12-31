@@ -21,14 +21,14 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Lightweight macOS-style Shake-to-Locate cursor utility for Windows")]
 [assembly: AssemblyProduct("ShakeCursor")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Aneek")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.4.2.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
 
 namespace ShakeCursor
 {
     public static class AppInfo
     {
-        public const string Version = "1.4.1";
+        public const string Version = "1.4.2";
         public const string RepoUrl = "https://github.com/Aneek1234/ShakeCursor";
         public const string ReleasesPageUrl = "https://github.com/Aneek1234/ShakeCursor/releases/latest";
     }
@@ -39,6 +39,7 @@ namespace ShakeCursor
         private const int DWMWA_USE_IMMUTABLE_DARK_MODE = 20;
         private const int DWMWA_USE_IMMUTABLE_DARK_MODE_BEFORE_20H1 = 19;
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWA_CAPTION_COLOR = 35;
         private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
         private const int DWMWCP_ROUND = 2;
         private const int DWMSBT_TRANSIENTWINDOW = 3; // Acrylic
@@ -78,6 +79,37 @@ namespace ShakeCursor
         [DllImport("user32.dll")]
         private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WINDOWCOMPOSITIONATTRIBDATA data);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr LoadCursorW(IntPtr hInstance, IntPtr lpCursorName);
+
+        private static string _iconFontName;
+        public static string IconFontName
+        {
+            get
+            {
+                if (_iconFontName == null)
+                {
+                    using (Font f = new Font("Segoe Fluent Icons", 10F))
+                        _iconFontName = (f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
+                }
+                return _iconFontName;
+            }
+        }
+
+        private static Cursor _systemHandCursor;
+        public static Cursor SystemHandCursor
+        {
+            get
+            {
+                if (_systemHandCursor == null)
+                {
+                    IntPtr h = LoadCursorW(IntPtr.Zero, (IntPtr)32649); // Native Windows IDC_HAND
+                    _systemHandCursor = h != IntPtr.Zero ? new Cursor(h) : Cursors.Default;
+                }
+                return _systemHandCursor;
+            }
+        }
+
         public static bool ResolveDarkMode(string themeMode)
         {
             if (themeMode == "Dark" || themeMode == "AMOLED") return true;
@@ -109,10 +141,10 @@ namespace ShakeCursor
 
         public static void ApplyWindowBackdrop(IntPtr handle, bool dark)
         {
-            ApplyWindowBackdrop(handle, dark, true);
+            ApplyWindowBackdrop(handle, dark, true, false);
         }
 
-        public static void ApplyWindowBackdrop(IntPtr handle, bool dark, bool enableAcrylic)
+        public static void ApplyWindowBackdrop(IntPtr handle, bool dark, bool enableAcrylic, bool amoled = false)
         {
             try
             {
@@ -124,6 +156,11 @@ namespace ShakeCursor
                 int corner = DWMWCP_ROUND;
                 DwmSetWindowAttribute(handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
 
+                // Match title bar caption color to current theme (eliminates grey titlebar in Light mode)
+                Color cap = GetBackColor(dark, amoled);
+                int capRef = cap.R | (cap.G << 8) | (cap.B << 16);
+                DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, ref capRef, sizeof(int));
+
                 if (!enableAcrylic)
                 {
                     MARGINS z = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = 0, cyBottomHeight = 0 };
@@ -131,12 +168,15 @@ namespace ShakeCursor
                     return;
                 }
 
-                // Keep margins at 0 so GDI ClearType text stays razor-sharp (no bold/pass-through)
+                // Keep margins at 0 so GDI ClearType text stays razor-sharp
                 MARGINS m = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = 0, cyBottomHeight = 0 };
                 DwmExtendFrameIntoClientArea(handle, ref m);
 
-                int backdrop = DWMSBT_TRANSIENTWINDOW;
-                DwmSetWindowAttribute(handle, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+                if (dark)
+                {
+                    int backdrop = DWMSBT_TRANSIENTWINDOW;
+                    DwmSetWindowAttribute(handle, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+                }
             }
             catch { }
         }
@@ -144,37 +184,37 @@ namespace ShakeCursor
         public static Color GetBackColor(bool dark, bool amoled = false)
         {
             if (amoled) return Color.FromArgb(0, 0, 0);
-            return dark ? Color.FromArgb(24, 25, 28) : Color.FromArgb(243, 244, 247);
+            return dark ? Color.FromArgb(24, 25, 29) : Color.FromArgb(238, 242, 248);
         }
 
         public static Color GetSidebarColor(bool dark, bool amoled = false)
         {
-            if (amoled) return Color.FromArgb(8, 8, 10);
-            return dark ? Color.FromArgb(18, 19, 22) : Color.FromArgb(228, 231, 238);
+            if (amoled) return Color.FromArgb(9, 10, 13);
+            return dark ? Color.FromArgb(19, 20, 25) : Color.FromArgb(228, 234, 244);
         }
 
         public static Color GetCardColor(bool dark, bool amoled = false)
         {
-            if (amoled) return Color.FromArgb(14, 14, 17);
-            return dark ? Color.FromArgb(35, 37, 42) : Color.FromArgb(255, 255, 255);
+            if (amoled) return Color.FromArgb(15, 16, 20);
+            return dark ? Color.FromArgb(38, 40, 47) : Color.FromArgb(255, 255, 255);
         }
 
         public static Color GetCardBorderColor(bool dark, bool amoled = false)
         {
-            if (amoled) return Color.FromArgb(38, 40, 46);
-            return dark ? Color.FromArgb(58, 60, 66) : Color.FromArgb(214, 218, 226);
+            if (amoled) return Color.FromArgb(42, 45, 54);
+            return dark ? Color.FromArgb(62, 65, 75) : Color.FromArgb(206, 213, 226);
         }
 
         public static Color GetNavHoverColor(bool dark, bool amoled = false)
         {
-            if (amoled) return Color.FromArgb(24, 25, 30);
-            return dark ? Color.FromArgb(46, 48, 54) : Color.FromArgb(215, 219, 228);
+            if (amoled) return Color.FromArgb(24, 26, 33);
+            return dark ? Color.FromArgb(44, 47, 56) : Color.FromArgb(214, 222, 236);
         }
 
         public static Color GetNavActiveColor(bool dark, bool amoled = false)
         {
-            if (amoled) return Color.FromArgb(30, 32, 38);
-            return dark ? Color.FromArgb(52, 54, 62) : Color.FromArgb(196, 202, 214);
+            if (amoled) return Color.FromArgb(30, 33, 42);
+            return dark ? Color.FromArgb(52, 56, 67) : Color.FromArgb(255, 255, 255);
         }
 
         public static Color GetTextColor(bool dark)
@@ -372,16 +412,18 @@ namespace ShakeCursor
     {
         public int DefaultSize = 32;
         public int EnlargedSize = 96;
-        public int MinStrokePx = 80;
+        public int MinStrokePx = 400;
         public int MinVelocityPxPerSec = 1200;
         public int ShakeThreshold = 4;
         public int TimeWindowMs = 550;
-        public int ResetDelayMs = 500;
+        public int ResetDelayMs = 300;
         public bool ShakePaused = false;
         public bool AutoCheckUpdates = true;
         public bool AutoPauseFullscreen = true;
         public bool CursorsModified = false;
         public bool HasShownAmoledPromo = false;
+        public bool CloseToTray = true;
+        public bool HasShownCloseToTrayPrompt = false;
         public string ThemeMode = "System";
 
         // Pointer Motion Blur defaults
@@ -483,11 +525,11 @@ namespace ShakeCursor
         {
             DefaultSize = 32;
             EnlargedSize = 96;
-            MinStrokePx = 80;
+            MinStrokePx = 400;
             MinVelocityPxPerSec = 1200;
             ShakeThreshold = 4;
             TimeWindowMs = 550;
-            ResetDelayMs = 500;
+            ResetDelayMs = 300;
             ShakePaused = false;
         }
 
@@ -526,6 +568,7 @@ namespace ShakeCursor
             ResetHotkeyDefaults();
             AutoCheckUpdates = true;
             AutoPauseFullscreen = true;
+            CloseToTray = true;
             ThemeMode = "System";
         }
 
@@ -547,6 +590,8 @@ namespace ShakeCursor
                     "AutoPauseFullscreen=" + (AutoPauseFullscreen ? "1" : "0"),
                     "CursorsModified=" + (CursorsModified ? "1" : "0"),
                     "HasShownAmoledPromo=" + (HasShownAmoledPromo ? "1" : "0"),
+                    "CloseToTray=" + (CloseToTray ? "1" : "0"),
+                    "HasShownCloseToTrayPrompt=" + (HasShownCloseToTrayPrompt ? "1" : "0"),
                     "ThemeMode=" + ThemeMode,
                     "MotionBlurEnabled=" + (MotionBlurEnabled ? "1" : "0"),
                     "BlurTrailOpacity=" + BlurTrailOpacity,
@@ -610,6 +655,8 @@ namespace ShakeCursor
                     else if (key == "AutoPauseFullscreen") AutoPauseFullscreen = parsed != 0;
                     else if (key == "CursorsModified") CursorsModified = parsed != 0;
                     else if (key == "HasShownAmoledPromo") HasShownAmoledPromo = parsed != 0;
+                    else if (key == "CloseToTray") CloseToTray = parsed != 0;
+                    else if (key == "HasShownCloseToTrayPrompt") HasShownCloseToTrayPrompt = parsed != 0;
                     else if (key == "MotionBlurEnabled") MotionBlurEnabled = parsed != 0;
                     else if (key == "BlurTrailOpacity") BlurTrailOpacity = Clamp(parsed, 1, 100);
                     else if (key == "BlurTrailMs") BlurTrailMs = Clamp(parsed, 10, 150);
@@ -657,7 +704,7 @@ namespace ShakeCursor
                      ControlStyles.ResizeRedraw |
                      ControlStyles.UserPaint, true);
             Width = 12;
-            Cursor = Cursors.Hand;
+            Cursor = ThemeHelper.SystemHandCursor;
         }
 
         public void SetMetrics(int viewport, int content, int value)
@@ -770,6 +817,7 @@ namespace ShakeCursor
         private Panel _viewport;
         private Panel _inner;
         private FluentScrollBar _scrollBar;
+        public float DpiScale = 1f;
         private int _scrollY = 0;
         private int _contentHeight = 0;
         private int _topOffset = 0;
@@ -806,7 +854,7 @@ namespace ShakeCursor
 
         public void SetContentHeight(int height)
         {
-            _contentHeight = Math.Max(1, height);
+            _contentHeight = Math.Max(1, (int)Math.Round(height * DpiScale));
             _inner.Height = Math.Max(_viewport.ClientSize.Height, _contentHeight);
             SyncScrollMetrics();
         }
@@ -914,7 +962,7 @@ namespace ShakeCursor
                      ControlStyles.UserPaint |
                      ControlStyles.SupportsTransparentBackColor, true);
             Size = new Size(44, 22);
-            Cursor = Cursors.Hand;
+            Cursor = ThemeHelper.SystemHandCursor;
             BackColor = Color.Transparent;
 
             _animTimer = new System.Windows.Forms.Timer();
@@ -947,7 +995,7 @@ namespace ShakeCursor
             Invalidate();
         }
 
-        protected override void OnClick(EventArgs e) { base.OnClick(e); Checked = !Checked; }
+        protected override void OnClick(EventArgs e) { base.OnClick(e); if (!Enabled) return; Checked = !Checked; }
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
 
@@ -960,8 +1008,10 @@ namespace ShakeCursor
             int radius = rect.Height / 2;
 
             Color offFill = _darkMode ? Color.FromArgb(46, 48, 54) : Color.FromArgb(245, 246, 248);
-            Color onFill = ThemeHelper.GetAccentColor(_darkMode);
-            if (_hovered) onFill = ControlPaint.Light(onFill, 0.10f);
+            Color onFill = Enabled
+                ? ThemeHelper.GetAccentColor(_darkMode)
+                : (_darkMode ? Color.FromArgb(95, 100, 110) : Color.FromArgb(170, 175, 185));
+            if (_hovered && Enabled) onFill = ControlPaint.Light(onFill, 0.10f);
             Color fill = ThemeHelper.LerpColor(offFill, onFill, _animPos);
 
             Color offBorder = _darkMode
@@ -1017,7 +1067,7 @@ namespace ShakeCursor
                      ControlStyles.ResizeRedraw |
                      ControlStyles.UserPaint |
                      ControlStyles.SupportsTransparentBackColor, true);
-            Cursor = Cursors.Hand;
+            Cursor = ThemeHelper.SystemHandCursor;
             BackColor = Color.Transparent;
             Font = new Font("Segoe UI", 9F, FontStyle.Regular);
         }
@@ -1075,6 +1125,7 @@ namespace ShakeCursor
         public bool Compact = false;
         public string IconGlyph = "";
         public string LabelText = "";
+        public Font IconFont = null;
         private bool _hovered = false;
 
         public FluentNavButton()
@@ -1084,7 +1135,7 @@ namespace ShakeCursor
                      ControlStyles.ResizeRedraw |
                      ControlStyles.UserPaint |
                      ControlStyles.SupportsTransparentBackColor, true);
-            Cursor = Cursors.Hand;
+            Cursor = ThemeHelper.SystemHandCursor;
             BackColor = Color.Transparent;
             Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
         }
@@ -1106,15 +1157,17 @@ namespace ShakeCursor
             }
 
             Color fg = ThemeHelper.GetTextColor(DarkMode);
+            Font glyphFont = IconFont ?? Font;
+            TextFormatFlags iconFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
             if (Compact || Width < 80)
             {
-                TextRenderer.DrawText(g, IconGlyph, Font, rect, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, IconGlyph, glyphFont, rect, fg, iconFlags);
             }
             else
             {
                 Rectangle iconRect = new Rectangle(12, 0, 24, Height);
                 Rectangle textRect = new Rectangle(40, 0, Width - 44, Height);
-                TextRenderer.DrawText(g, IconGlyph, Font, iconRect, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, IconGlyph, glyphFont, iconRect, fg, iconFlags);
                 TextRenderer.DrawText(g, LabelText, Font, textRect, fg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             }
         }
@@ -1159,7 +1212,7 @@ namespace ShakeCursor
                      ControlStyles.UserPaint |
                      ControlStyles.SupportsTransparentBackColor, true);
             Size = new Size(520, 26);
-            Cursor = Cursors.Hand;
+            Cursor = ThemeHelper.SystemHandCursor;
             BackColor = Color.Transparent;
         }
 
@@ -1181,6 +1234,7 @@ namespace ShakeCursor
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            if (!Enabled) return;
             if (e.Button == MouseButtons.Left)
             {
                 Focus();
@@ -1192,6 +1246,7 @@ namespace ShakeCursor
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (!Enabled) { _dragging = false; return; }
             if (_dragging)
             {
                 if ((Control.MouseButtons & MouseButtons.Left) == 0) { _dragging = false; Invalidate(); return; }
@@ -1207,6 +1262,7 @@ namespace ShakeCursor
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
+            if (!Enabled) return;
             int step = WheelStep > 0 ? WheelStep : 1;
             Value += (e.Delta > 0 ? step : -step);
             HandledMouseEventArgs he = e as HandledMouseEventArgs;
@@ -1222,6 +1278,7 @@ namespace ShakeCursor
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
+            if (!Enabled) return;
             if (e.KeyCode == Keys.Left) Value -= 1;
             else if (e.KeyCode == Keys.Right) Value += 1;
         }
@@ -1238,8 +1295,12 @@ namespace ShakeCursor
             float ratio = Maximum > Minimum ? (float)(_value - Minimum) / (Maximum - Minimum) : 0f;
             int thumbX = pad + (int)Math.Round(ratio * trackW);
 
-            Color trackBg = DarkMode ? Color.FromArgb(90, 94, 104) : Color.FromArgb(196, 200, 208);
-            Color accent = ThemeHelper.GetAccentColor(DarkMode);
+            Color trackBg = DarkMode
+                ? (Enabled ? Color.FromArgb(90, 94, 104) : Color.FromArgb(52, 54, 62))
+                : (Enabled ? Color.FromArgb(196, 200, 208) : Color.FromArgb(218, 221, 228));
+            Color accent = Enabled
+                ? ThemeHelper.GetAccentColor(DarkMode)
+                : (DarkMode ? Color.FromArgb(98, 102, 112) : Color.FromArgb(164, 170, 180));
 
             Rectangle fullTrack = new Rectangle(pad, cy - trackH / 2, trackW, trackH);
             using (GraphicsPath tp = ThemeHelper.CreateRoundedRect(fullTrack, 2))
@@ -1314,7 +1375,7 @@ namespace ShakeCursor
                      ControlStyles.UserPaint |
                      ControlStyles.SupportsTransparentBackColor, true);
             Size = new Size(136, 30);
-            Cursor = Cursors.Hand;
+            Cursor = ThemeHelper.SystemHandCursor;
             BackColor = Color.Transparent;
             Font = new Font("Segoe UI", 9F, FontStyle.Regular);
         }
@@ -1433,11 +1494,16 @@ namespace ShakeCursor
         }
     }
 
+    
+    
+
     public class FluentCard : Panel
     {
         public bool DarkMode = true;
         public bool AmoledMode = false;
         public bool IsClickable = false;
+        public bool Dimmed = false;
+        public Control IconControl = null;
         public int CornerRadius = 8;
         private bool _hovered = false;
 
@@ -1457,24 +1523,47 @@ namespace ShakeCursor
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 2);
 
-            Color topFill = AmoledMode
-                ? (_hovered ? Color.FromArgb(28, 30, 36) : Color.FromArgb(18, 18, 22))
-                : (DarkMode
-                    ? (_hovered ? Color.FromArgb(54, 57, 66) : Color.FromArgb(44, 46, 53))
-                    : (_hovered ? Color.FromArgb(248, 250, 253) : Color.FromArgb(255, 255, 255)));
-            Color botFill = AmoledMode
-                ? (_hovered ? Color.FromArgb(20, 21, 26) : Color.FromArgb(12, 12, 15))
-                : (DarkMode
-                    ? (_hovered ? Color.FromArgb(44, 47, 55) : Color.FromArgb(35, 37, 43))
-                    : (_hovered ? Color.FromArgb(240, 243, 248) : Color.FromArgb(249, 250, 252)));
-            Color border = AmoledMode
-                ? Color.FromArgb(42, 44, 52)
-                : (DarkMode ? Color.FromArgb(66, 70, 80) : Color.FromArgb(212, 216, 224));
-            Color topHighlight = AmoledMode
-                ? Color.FromArgb(28, 255, 255, 255)
-                : (DarkMode ? Color.FromArgb(42, 255, 255, 255) : Color.FromArgb(180, 255, 255, 255));
+            Color topFill, botFill, border;
+            if (AmoledMode)
+            {
+                // Pure-black outline-only cards in AMOLED mode (never faded when disabled)
+                topFill = Color.FromArgb(0, 0, 0);
+                botFill = Color.FromArgb(0, 0, 0);
+                border = _hovered ? Color.FromArgb(78, 82, 96) : Color.FromArgb(46, 49, 58);
+            }
+            else if (Dimmed)
+            {
+                topFill = DarkMode
+                    ? (_hovered ? Color.FromArgb(36, 39, 48) : Color.FromArgb(31, 34, 42))
+                    : (_hovered ? Color.FromArgb(234, 239, 248) : Color.FromArgb(229, 235, 245));
+                botFill = DarkMode
+                    ? (_hovered ? Color.FromArgb(22, 24, 30) : Color.FromArgb(18, 19, 24))
+                    : (_hovered ? Color.FromArgb(214, 222, 236) : Color.FromArgb(208, 217, 232));
+                border = DarkMode ? Color.FromArgb(44, 48, 58) : Color.FromArgb(190, 200, 216);
+            }
+            else
+            {
+                topFill = DarkMode
+                    ? (_hovered ? Color.FromArgb(68, 74, 90) : Color.FromArgb(56, 61, 74))
+                    : Color.FromArgb(255, 255, 255);
+                botFill = DarkMode
+                    ? (_hovered ? Color.FromArgb(38, 42, 52) : Color.FromArgb(30, 33, 41))
+                    : (_hovered ? Color.FromArgb(220, 231, 248) : Color.FromArgb(230, 238, 250));
+                border = DarkMode
+                    ? (_hovered ? Color.FromArgb(92, 100, 118) : Color.FromArgb(68, 73, 86))
+                    : (_hovered ? Color.FromArgb(164, 180, 208) : Color.FromArgb(196, 207, 224));
+            }
+
+            // Soft bottom elevation shadow in Light mode for active cards
+            if (!DarkMode && !Dimmed)
+            {
+                Rectangle shadow = new Rectangle(1, 2, Width - 3, Height - 3);
+                using (GraphicsPath sp = ThemeHelper.CreateRoundedRect(shadow, CornerRadius))
+                using (SolidBrush sb = new SolidBrush(Color.FromArgb(18, 15, 30, 60)))
+                    g.FillPath(sb, sp);
+            }
 
             using (GraphicsPath path = ThemeHelper.CreateRoundedRect(rect, CornerRadius))
             {
@@ -1484,9 +1573,49 @@ namespace ShakeCursor
                     g.DrawPath(pen, path);
             }
 
-            // Subtle frosted top-edge specular highlight
-            using (Pen hi = new Pen(topHighlight, 1f))
-                g.DrawLine(hi, CornerRadius, 1, Width - CornerRadius - 1, 1);
+            // Subtle frosted top-edge highlight on active non-AMOLED cards
+            if (!Dimmed && !AmoledMode)
+            {
+                Color topHighlight = DarkMode ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(220, 255, 255, 255);
+                using (Pen hi = new Pen(topHighlight, 1f))
+                    g.DrawLine(hi, CornerRadius, 1, Width - CornerRadius - 1, 1);
+            }
+
+            // Soft rounded icon badge + dead-centered symbol glyph
+            if (IconControl != null)
+            {
+                Rectangle ib = IconControl.Bounds;
+                int side = Math.Max(ib.Width, ib.Height) + Math.Max(6, ib.Width / 4);
+                int cx = ib.X + ib.Width / 2;
+                int cy = ib.Y + ib.Height / 2;
+                Rectangle badge = new Rectangle(cx - side / 2, cy - side / 2, side, side);
+
+                Color acc = ThemeHelper.GetAccentColor(DarkMode);
+                Color badgeBg = AmoledMode
+                    ? Color.FromArgb(0, 0, 0)
+                    : (Dimmed
+                        ? (DarkMode ? Color.FromArgb(32, 35, 42) : Color.FromArgb(210, 217, 228))
+                        : (DarkMode ? Color.FromArgb(34, acc.R, acc.G, acc.B) : Color.FromArgb(26, acc.R, acc.G, acc.B)));
+                Color badgeBorder = AmoledMode
+                    ? (Dimmed ? Color.FromArgb(42, 45, 54) : Color.FromArgb(68, acc.R, acc.G, acc.B))
+                    : (Dimmed
+                        ? (DarkMode ? Color.FromArgb(46, 50, 58) : Color.FromArgb(196, 204, 218))
+                        : (DarkMode ? Color.FromArgb(60, acc.R, acc.G, acc.B) : Color.FromArgb(52, acc.R, acc.G, acc.B)));
+
+                using (GraphicsPath bp = ThemeHelper.CreateRoundedRect(badge, 7))
+                {
+                    using (SolidBrush br = new SolidBrush(badgeBg)) g.FillPath(br, bp);
+                    using (Pen pen = new Pen(badgeBorder, 1f)) g.DrawPath(pen, bp);
+                }
+
+                TextRenderer.DrawText(
+                    g,
+                    IconControl.Text,
+                    IconControl.Font,
+                    badge,
+                    IconControl.ForeColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            }
         }
     }
 
@@ -1580,10 +1709,14 @@ namespace ShakeCursor
         private Thread _hideWorker;
         private volatile bool _stop = false;
         private volatile int _liveCursorSize = 32;
+        private volatile int _vscreenW = 0;
+        private volatile int _vscreenH = 0;
         private volatile bool _blankActive = false;
         private volatile bool _hideWanted = false;
         private IntPtr _pictureOf = IntPtr.Zero;
         private volatile bool _drawFailed = false;
+        private Func<bool> _isFadedCheck = null;
+        private volatile bool _spritesDirty = false;
 
         private const int MAX_SAMPLES = 512;
         private const int MAX_COPIES = 100;
@@ -1703,6 +1836,8 @@ namespace ShakeCursor
             _pSize = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(SIZE)));
             _pBlend = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(BLENDFUNCTION)));
             _pDirty = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(RECT)));
+            _vscreenW = GetSystemMetrics(78);
+            _vscreenH = GetSystemMetrics(79);
         }
 
         public void SetLiveCursorSize(int size)
@@ -1710,8 +1845,21 @@ namespace ShakeCursor
             _liveCursorSize = size > 0 ? size : 32;
         }
 
+        public void SetFadedCheck(Func<bool> isFadedCheck)
+        {
+            _isFadedCheck = isFadedCheck;
+        }
+
+        public void InvalidateSprites()
+        {
+            _spritesDirty = true;
+            _wakeEvent.Set();
+        }
+
         public void Wake()
         {
+            _vscreenW = GetSystemMetrics(78);
+            _vscreenH = GetSystemMetrics(79);
             _wakeEvent.Set();
             _hideChanged.Set();
         }
@@ -1726,8 +1874,8 @@ namespace ShakeCursor
                 {
                     Sample prev = _hist[_histN - 1];
                     if (prev.x == x && prev.y == y) return;
-                    int vw = GetSystemMetrics(78);
-                    int vh = GetSystemMetrics(79);
+                    int vw = _vscreenW;
+                    int vh = _vscreenH;
                     if (vw > 0 && vh > 0 && (Math.Abs(x - prev.x) * 5 > vw * 2 || Math.Abs(y - prev.y) * 5 > vh * 2))
                     {
                         _histN = 0;
@@ -2024,6 +2172,24 @@ namespace ShakeCursor
                     continue;
                 }
 
+                if (_isFadedCheck != null && _isFadedCheck())
+                {
+                    if (_shown) HideOverlay();
+                    if (_hideWanted) { _hideWanted = false; _hideChanged.Set(); }
+                    _spritesDirty = true;
+                    _wakeEvent.WaitOne(4);
+                    continue;
+                }
+
+                if (_spritesDirty)
+                {
+                    _spritesDirty = false;
+                    _sprites.Clear();
+                    _lastSprite = null;
+                    _picId = 0;
+                    _pictureOf = IntPtr.Zero;
+                }
+
                 CURSORINFO ci = new CURSORINFO();
                 ci.cbSize = Marshal.SizeOf(ci);
                 bool showing = GetCursorInfo(ref ci) && (ci.flags & 1) != 0;
@@ -2176,14 +2342,30 @@ namespace ShakeCursor
         private Sprite GetSprite(IntPtr hCursor, int size)
         {
             int clamped = Math.Min(Math.Max(size, 16), 128);
+            if (_isFadedCheck != null && _isFadedCheck()) return null;
+            if (_spritesDirty)
+            {
+                _spritesDirty = false;
+                _sprites.Clear();
+                _lastSprite = null;
+                _picId = 0;
+                _pictureOf = IntPtr.Zero;
+            }
             for (int i = 0; i < _sprites.Count; i++)
             {
                 if (_sprites[i].Handle == hCursor && _sprites[i].W == clamped) return _sprites[i];
             }
             if (_blankActive) return _lastSprite;
 
-            Sprite sp = GrabSprite(hCursor, clamped);
-            if (sp != null && _blankActive) return _lastSprite; // Blanking began mid-grab; discard
+            Sprite sp;
+            lock (_cursorApiLock)
+            {
+                if (_isFadedCheck != null && _isFadedCheck()) return null;
+                if (_blankActive) return _lastSprite;
+                sp = GrabSprite(hCursor, clamped);
+            }
+            if (_isFadedCheck != null && _isFadedCheck()) return null;
+            if (sp != null && _blankActive) return _lastSprite;
 
             if (sp != null)
             {
@@ -2810,7 +2992,7 @@ namespace ShakeCursor
                      ControlStyles.Selectable |
                      ControlStyles.SupportsTransparentBackColor, true);
             Size = new Size(148, 30);
-            Cursor = Cursors.Hand;
+            Cursor = ThemeHelper.SystemHandCursor;
             BackColor = Color.Transparent;
             Font = new Font("Segoe UI", 8.8F, FontStyle.Bold);
         }
@@ -2821,6 +3003,7 @@ namespace ShakeCursor
         protected override void OnClick(EventArgs e)
         {
             base.OnClick(e);
+            if (!Enabled) return;
             Focus();
             _recording = !_recording;
             Invalidate();
@@ -2945,14 +3128,17 @@ namespace ShakeCursor
 
         private System.Windows.Forms.Timer _timer;
         private List<CursorSnap> _snaps = new List<CursorSnap>();
-        private FadeState _state = FadeState.Visible;
+        private volatile FadeState _state = FadeState.Visible;
         private long _lastActivityMs = 0;
+        private long _lastRestoreMs = 0;
         private long _fadeStartMs = 0;
         private int _lastFactor = -1;
         private POINT _lastPt;
         private volatile bool _restoreQueued = false;
 
+        public Action OnRestored;
         public bool IsFadedOrFading { get { return _state != FadeState.Visible; } }
+        public bool IsFadedOrSettling { get { return _state != FadeState.Visible || (NowMs() - Interlocked.Read(ref _lastRestoreMs) < 60); } }
 
         public IdleFadeEngine(AppConfig config, object cursorApiLock, Func<bool> isBusyCheck, Action<bool> setCursorsModified, SynchronizationContext uiSync)
         {
@@ -3048,6 +3234,7 @@ namespace ShakeCursor
                 if (_setCursorsModified != null) _setCursorsModified(false);
                 FreeSnaps();
                 _lastFactor = -1;
+                Interlocked.Exchange(ref _lastRestoreMs, NowMs());
                 _state = FadeState.Visible;
             }
 
@@ -3056,6 +3243,7 @@ namespace ShakeCursor
                 if (_config.IdleFadeEnabled) ArmIdleTimer();
                 else _timer.Stop();
             }
+            if (OnRestored != null) OnRestored();
             SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
         }
 
@@ -3537,6 +3725,7 @@ namespace ShakeCursor
         private System.Windows.Forms.Timer _saveTimer;
         private bool _hasPendingSave = false;
         private bool _isSyncing = false;
+        private float _dpiScale = 1f;
         private bool _navExpanded = true;
         private string _activePage = "Home";
 
@@ -3593,7 +3782,8 @@ namespace ShakeCursor
         private UpdateStatusControl _homeUpdateStatus;
         private UpdateStatusControl _settingsUpdateStatus;
         private Label _lblHomeShakeStatus, _lblHomeBlurStatus, _lblHomeFadeStatus, _lblHomeHotkeysStatus, _lblHomeFsStatus;
-        private FluentButton _btnHomeCheck, _btnCheckUpdate, _btnReset, _btnPreview, _btnPause, _btnHide;
+        private ToggleSwitch _tglHomeShake, _tglHomeBlur, _tglHomeFade, _tglHomeHotkeys, _tglHomeFs;
+        private FluentButton _btnHomeCheck, _btnCheckUpdate, _btnReset, _btnPreview, _btnPause;
 
         private ToggleSwitch _tglShakeEnabled;
         private FluentSlider _trkSize, _trkDistance, _trkVelocity, _trkReversals, _trkWindow, _trkDelay;
@@ -3611,12 +3801,18 @@ namespace ShakeCursor
         private FluentHotkeyBox _hkPauseAll, _hkToggleShake, _hkToggleBlur, _hkToggleFade;
         private Label _lblHkConflictNote;
 
-        private ToggleSwitch _tglAutoPauseFs, _tglAutoUpdate;
+        private ToggleSwitch _tglAutoPauseFs, _tglAutoUpdate, _tglCloseToTray;
         private FluentDropdown _cmbTheme;
 
         private List<FluentCard> _cards = new List<FluentCard>();
         private List<FluentCard> _dashLeftCards = new List<FluentCard>();
         private List<FluentCard> _dashRightCards = new List<FluentCard>();
+        private FluentCard _homeShakeCard, _homeBlurCard, _homeFadeCard, _homeHotkeysCard, _homeFsCard;
+        private List<FluentCard> _shakeCards = new List<FluentCard>();
+        private List<FluentCard> _blurCards = new List<FluentCard>();
+        private FluentCard _blurHideSpeedCard;
+        private List<FluentCard> _fadeCards = new List<FluentCard>();
+        private List<FluentCard> _hotkeyCards = new List<FluentCard>();
         private List<Label> _titleLabels = new List<Label>();
         private List<Label> _valueLabels = new List<Label>();
         private List<Label> _descLabels = new List<Label>();
@@ -3659,9 +3855,18 @@ namespace ShakeCursor
             _pageAnimTimer = new System.Windows.Forms.Timer { Interval = 12 };
             _pageAnimTimer.Tick += OnPageAnimTick;
 
+            using (Graphics g = CreateGraphics())
+            {
+                _dpiScale = Math.Max(1f, g.DpiX / 96f);
+            }
+
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            SuspendLayout();
+
             Text = "ShakeCursor v" + AppInfo.Version + " - Settings";
             FormBorderStyle = FormBorderStyle.Sizable;
-            MinimumSize = new Size(800, 580);
+            MinimumSize = new Size(S(800), S(580));
             ClientSize = new Size(920, 650);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9F, FontStyle.Regular);
@@ -3670,6 +3875,9 @@ namespace ShakeCursor
             _toolTip = new ToolTip { InitialDelay = 300, ReshowDelay = 150, AutoPopDelay = 10000, ShowAlways = true };
 
             BuildLayout();
+            ResumeLayout(false);
+            PerformAutoScale();
+
             SyncFromConfig();
             RefreshPauseState();
             ApplyTheme();
@@ -3737,12 +3945,14 @@ namespace ShakeCursor
             };
             Controls.Add(_sidebar);
 
-            _btnToggleNav = new FluentNavButton { IconGlyph = "\u2630", LabelText = "", Compact = true, Location = new Point(8, 10), Size = new Size(40, 34) };
+            Font navIconFont = new Font(ThemeHelper.IconFontName, 11F, FontStyle.Regular);
+
+            _btnToggleNav = new FluentNavButton { IconGlyph = "\uE700", IconFont = navIconFont, LabelText = "", Compact = true, Location = new Point(8, 10), Size = new Size(40, 34) };
             _btnToggleNav.Click += delegate { ToggleNav(); };
             _sidebar.Controls.Add(_btnToggleNav);
 
             string[] navKeys = new string[] { "Home", "Shake", "Effects", "Fade", "Marquee", "Hotkeys", "Settings" };
-            string[] navIcons = new string[] { "\u2302", "\u2316", "\u2728", "\u25CC", "\u25A2", "\u2328", "\u2699" };
+            string[] navIcons = new string[] { "\uE80F", "\uE81D", "\uE945", "\uE708", "\uE8B3", "\uE765", "\uE713" };
             string[] navLabels = new string[] { "Home", "Shake Detection", "Pointer Motion Blur", "Cursor Idle Fade", "Desktop Marquee Fade", "Global Hotkeys", "Settings" };
             int ny = 58;
             for (int i = 0; i < navKeys.Length; i++)
@@ -3751,6 +3961,7 @@ namespace ShakeCursor
                 FluentNavButton b = new FluentNavButton
                 {
                     IconGlyph = navIcons[i],
+                    IconFont = navIconFont,
                     LabelText = navLabels[i],
                     Location = new Point(8, ny),
                     Size = new Size(212, 36)
@@ -3761,7 +3972,7 @@ namespace ShakeCursor
                 ny += 42;
             }
 
-            FluentNavButton btnAboutNav = new FluentNavButton { IconGlyph = "\u24D8", LabelText = "About", Dock = DockStyle.Bottom, Height = 42 };
+            FluentNavButton btnAboutNav = new FluentNavButton { IconGlyph = "\uE946", IconFont = navIconFont, LabelText = "About", Dock = DockStyle.Bottom, Height = 42 };
             btnAboutNav.Click += delegate
             {
                 SwitchPage("About");
@@ -3808,25 +4019,18 @@ namespace ShakeCursor
             footer.Controls.Add(_btnReset);
 
             _btnPreview = CreateButton("Test Size", 126, 8, 92, 32, false);
-            _btnPreview.Cursor = Cursors.Default; // Prevents WinForms cached Cursors.Hand from masking the enlarged system cursor
+            _btnPreview.Cursor = Cursors.Default; // Prevents WinForms cached ThemeHelper.SystemHandCursor from masking the enlarged system cursor
             _btnPreview.Click += delegate { Cursor.Current = Cursors.Default; if (_onPreview != null) _onPreview(); };
             _toolTip.SetToolTip(_btnPreview, "Preview enlarged cursor size for 1.5 seconds.");
             footer.Controls.Add(_btnPreview);
 
-            _btnPause = CreateButton("Pause All", 226, 8, 100, 32, false);
+            _btnPause = CreateButton("Pause All", footer.Width - 116, 8, 116, 32, false);
+            _btnPause.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _btnPause.Click += delegate { if (_onTogglePauseAll != null) _onTogglePauseAll(); RefreshPauseState(); };
-            _toolTip.SetToolTip(_btnPause, "Pause or resume both Shake-to-Locate and Pointer Motion Blur.");
+            _toolTip.SetToolTip(_btnPause, "Pause or resume Shake-to-Locate, Pointer Motion Blur, and Cursor Idle Fade.");
             footer.Controls.Add(_btnPause);
 
-            _btnHide = CreateButton("Hide to Tray", footer.Width - 124, 8, 124, 32, true);
-            _btnHide.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            _btnHide.Click += delegate
-            {
-                FlushPendingSave();
-                Hide();
-                SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
-            };
-            footer.Controls.Add(_btnHide);
+            
 
             BuildHomePage();
             BuildShakePage();
@@ -3838,31 +4042,37 @@ namespace ShakeCursor
             BuildAboutPage();
         }
 
+        private int S(int px)
+        {
+            return (int)Math.Round(px * _dpiScale);
+        }
+
         private void LayoutCenterShell()
         {
             if (_contentHost == null || _centerShell == null) return;
             int availW = _contentHost.ClientSize.Width;
             int availH = _contentHost.ClientSize.Height;
-            int maxW = 860;
-            int padX = 28;
-            int shellW = Math.Min(maxW, Math.Max(540, availW - padX * 2));
+            int maxW = S(860);
+            int padX = S(28);
+            int shellW = Math.Min(maxW, Math.Max(S(540), availW - padX * 2));
             int shellX = Math.Max(padX, (availW - shellW) / 2);
 
-            _centerShell.Bounds = new Rectangle(shellX, 16, shellW, Math.Max(400, availH - 32));
+            _centerShell.Bounds = new Rectangle(shellX, S(16), shellW, Math.Max(S(400), availH - S(32)));
 
-            int cardW = shellW - 22;
+            int cardW = shellW - S(22);
             foreach (FluentCard c in _cards)
             {
                 if (_dashLeftCards.Contains(c) || _dashRightCards.Contains(c)) continue;
                 c.Width = cardW;
             }
 
-            int halfW = (cardW - 14) / 2;
+            int gap = S(14);
+            int halfW = (cardW - gap) / 2;
             for (int i = 0; i < _dashLeftCards.Count; i++) _dashLeftCards[i].Width = halfW;
             for (int i = 0; i < _dashRightCards.Count; i++)
             {
-                _dashRightCards[i].Left = halfW + 14;
-                _dashRightCards[i].Width = cardW - halfW - 14;
+                _dashRightCards[i].Left = halfW + gap;
+                _dashRightCards[i].Width = cardW - halfW - gap;
             }
 
             foreach (KeyValuePair<string, FluentScrollPanel> kv in _pages) kv.Value.SyncScrollMetrics();
@@ -3879,7 +4089,7 @@ namespace ShakeCursor
         {
             _navExpanded = !_navExpanded;
             _navStartW = _sidebar.Width;
-            _navTargetW = _navExpanded ? 228 : 56;
+            _navTargetW = _navExpanded ? S(228) : S(56);
             _navStartTick = Stopwatch.GetTimestamp();
             _navAnimTimer.Start();
         }
@@ -3901,11 +4111,11 @@ namespace ShakeCursor
             }
 
             _sidebar.Width = newW;
-            bool compact = newW < 100;
+            bool compact = newW < S(100);
             foreach (KeyValuePair<string, FluentNavButton> kv in _navButtons)
             {
                 kv.Value.Compact = compact;
-                if (kv.Value.Dock == DockStyle.None) kv.Value.Width = Math.Max(40, newW - 16);
+                if (kv.Value.Dock == DockStyle.None) kv.Value.Width = Math.Max(S(40), newW - S(16));
                 kv.Value.Invalidate();
             }
             _sidebar.Invalidate();
@@ -3914,7 +4124,7 @@ namespace ShakeCursor
 
         private FluentScrollPanel CreatePageContainer()
         {
-            FluentScrollPanel p = new FluentScrollPanel { Dock = DockStyle.Fill, Visible = false };
+            FluentScrollPanel p = new FluentScrollPanel { Dock = DockStyle.Fill, Visible = false, DpiScale = _dpiScale };
             _centerShell.Controls.Add(p);
             p.BringToFront();
             return p;
@@ -3963,16 +4173,48 @@ namespace ShakeCursor
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int w = Math.Max(40, _sidebar.Width - 16);
-            int h = (_activePage == "About") ? 38 : 36;
-            int y = (_activePage == "About") ? _navPillCurrentY + 2 : _navPillCurrentY;
 
-            Rectangle bgRect = new Rectangle(8, y, w, h);
-            using (GraphicsPath bp = ThemeHelper.CreateRoundedRect(bgRect, 6))
-            using (SolidBrush br = new SolidBrush(ThemeHelper.GetNavActiveColor(_darkMode, _amoledMode)))
-                g.FillPath(br, bp);
+            // Subtle vertical faded background + soft right-edge separator
+            Rectangle full = _sidebar.ClientRectangle;
+            if (full.Width > 0 && full.Height > 0)
+            {
+                Color topCol = _amoledMode
+                    ? Color.FromArgb(32, 36, 48)
+                    : (_darkMode ? Color.FromArgb(44, 49, 62) : Color.FromArgb(246, 249, 255));
+                Color botCol = _amoledMode
+                    ? Color.FromArgb(2, 2, 4)
+                    : (_darkMode ? Color.FromArgb(14, 16, 21) : Color.FromArgb(194, 208, 230));
+                using (LinearGradientBrush bgBr = new LinearGradientBrush(full, topCol, botCol, LinearGradientMode.Vertical))
+                    g.FillRectangle(bgBr, full);
 
-            Rectangle pill = new Rectangle(10, y + (h - 16) / 2, 3, 16);
+                Color divCol = _amoledMode
+                    ? Color.FromArgb(30, 32, 40)
+                    : (_darkMode ? Color.FromArgb(44, 47, 56) : Color.FromArgb(196, 206, 222));
+                using (Pen divPen = new Pen(divCol, 1f))
+                {
+                    g.DrawLine(divPen, full.Right - 1, 0, full.Right - 1, full.Bottom);
+                    g.DrawLine(divPen, S(12), full.Bottom - S(46), full.Right - S(12), full.Bottom - S(46));
+                }
+            }
+
+            int w = Math.Max(S(40), _sidebar.Width - S(16));
+            int h = (_activePage == "About") ? S(38) : S(36);
+            int y = (_activePage == "About") ? _navPillCurrentY + S(2) : _navPillCurrentY;
+
+            Rectangle bgRect = new Rectangle(S(8), y, w, h);
+            using (GraphicsPath bp = ThemeHelper.CreateRoundedRect(bgRect, S(6)))
+            {
+                using (SolidBrush br = new SolidBrush(ThemeHelper.GetNavActiveColor(_darkMode, _amoledMode)))
+                    g.FillPath(br, bp);
+                if (!_darkMode)
+                {
+                    using (Pen pen = new Pen(Color.FromArgb(202, 211, 226), 1f))
+                        g.DrawPath(pen, bp);
+                }
+            }
+
+            int pillH = S(16);
+            Rectangle pill = new Rectangle(S(10), y + (h - pillH) / 2, Math.Max(3, S(3)), pillH);
             using (GraphicsPath pp = ThemeHelper.CreateRoundedRect(pill, 2))
             using (SolidBrush br = new SolidBrush(ThemeHelper.GetAccentColor(_darkMode)))
                 g.FillPath(br, pp);
@@ -4015,43 +4257,93 @@ namespace ShakeCursor
             _btnHomeCheck.Click += OnCheckUpdateClick;
             updateCard.Controls.Add(_btnHomeCheck);
 
-            AddDashboardCard(p, "\u2316", "Shake-to-Locate", "Active", 0, 92, true, out _lblHomeShakeStatus, delegate { SwitchPage("Shake"); });
-            AddDashboardCard(p, "\u2728", "Pointer Motion Blur", "Disabled", 296, 92, false, out _lblHomeBlurStatus, delegate { SwitchPage("Effects"); });
-            AddDashboardCard(p, "\u25CC", "Cursor Idle Fade", "Disabled", 0, 182, true, out _lblHomeFadeStatus, delegate { SwitchPage("Fade"); });
-            AddDashboardCard(p, "\u2328", "Global Hotkeys", "Disabled", 296, 182, false, out _lblHomeHotkeysStatus, delegate { SwitchPage("Hotkeys"); });
-            AddDashboardCard(p, "\u23F8", "Fullscreen Auto-Pause", "Enabled", 0, 272, true, out _lblHomeFsStatus, delegate { SwitchPage("Settings"); });
+            _homeShakeCard = AddDashboardCard(p, "\uE81D", "Shake-to-Locate", "Active", 0, 92, true, true, out _lblHomeShakeStatus, out _tglHomeShake, delegate { SwitchPage("Shake"); });
+            _homeBlurCard = AddDashboardCard(p, "\uE945", "Pointer Motion Blur", "Disabled", 296, 92, false, true, out _lblHomeBlurStatus, out _tglHomeBlur, delegate { SwitchPage("Effects"); });
+            _homeFadeCard = AddDashboardCard(p, "\uE708", "Cursor Idle Fade", "Disabled", 0, 182, true, true, out _lblHomeFadeStatus, out _tglHomeFade, delegate { SwitchPage("Fade"); });
+            _homeHotkeysCard = AddDashboardCard(p, "\uE765", "Global Hotkeys", "Disabled", 296, 182, false, true, out _lblHomeHotkeysStatus, out _tglHomeHotkeys, delegate { SwitchPage("Hotkeys"); });
+            _homeFsCard = AddDashboardCard(p, "\uE769", "Fullscreen Auto-Pause", "Enabled", 0, 272, true, true, out _lblHomeFsStatus, out _tglHomeFs, delegate { SwitchPage("Settings"); });
             Label dummy;
-            AddDashboardCard(p, "\u2699", "Settings & Theme", "Configure", 296, 272, false, out dummy, delegate { SwitchPage("Settings"); });
+            ToggleSwitch dummyToggle;
+            AddDashboardCard(p, "\uE713", "Settings & Theme", "Configure", 296, 272, false, false, out dummy, out dummyToggle, delegate { SwitchPage("Settings"); });
             page.SetContentHeight(366);
         }
 
-        private void AddDashboardCard(Panel parent, string icon, string title, string status, int x, int y, bool isLeft, out Label statusLabel, EventHandler onClick)
+        private FluentCard AddDashboardCard(Panel parent, string icon, string title, string status, int x, int y, bool isLeft, bool withToggle, out Label statusLabel, out ToggleSwitch toggle, EventHandler onClick)
         {
-            FluentCard card = new FluentCard { Location = new Point(x, y), Size = new Size(284, 76), IsClickable = true, Cursor = Cursors.Hand };
+            toggle = null;
+            FluentCard card = new FluentCard { Location = new Point(x, y), Size = new Size(284, 76), IsClickable = true, Cursor = ThemeHelper.SystemHandCursor };
             card.Click += onClick;
             parent.Controls.Add(card);
             _cards.Add(card);
             if (isLeft) _dashLeftCards.Add(card); else _dashRightCards.Add(card);
 
-            Label lblI = new Label { Text = icon, Font = new Font("Segoe UI Symbol", 13F), Location = new Point(14, 22), Size = new Size(28, 28), Cursor = Cursors.Hand };
+            Label lblI = new Label { Text = icon, TextAlign = ContentAlignment.MiddleCenter, Font = new Font(ThemeHelper.IconFontName, 12F), Location = new Point(16, 24), Size = new Size(26, 26), Cursor = ThemeHelper.SystemHandCursor };
             lblI.Click += onClick;
             card.Controls.Add(lblI);
+            card.IconControl = lblI;
             _titleLabels.Add(lblI);
 
-            Label lblT = new Label { Text = title, Font = new Font("Segoe UI", 9.8F, FontStyle.Bold), Location = new Point(48, 16), Size = new Size(196, 22), Cursor = Cursors.Hand };
+            int textW = withToggle ? 166 : 196;
+            Label lblT = new Label { Text = title, UseMnemonic = false, Font = new Font("Segoe UI", 9.8F, FontStyle.Bold), Location = new Point(48, 16), Size = new Size(textW, 22), Cursor = ThemeHelper.SystemHandCursor };
             lblT.Click += onClick;
             card.Controls.Add(lblT);
             _titleLabels.Add(lblT);
 
-            statusLabel = new Label { Text = status, Font = new Font("Segoe UI", 8.6F), Location = new Point(48, 40), Size = new Size(196, 18), Cursor = Cursors.Hand };
+            statusLabel = new Label { Text = status, Font = new Font("Segoe UI", 8.6F), Location = new Point(48, 40), Size = new Size(textW, 18), Cursor = ThemeHelper.SystemHandCursor };
             statusLabel.Click += onClick;
             card.Controls.Add(statusLabel);
             _descLabels.Add(statusLabel);
 
-            Label chev = new Label { Text = "\u203A", Font = new Font("Segoe UI", 15F), Location = new Point(252, 20), Size = new Size(22, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right, Cursor = Cursors.Hand };
-            chev.Click += onClick;
-            card.Controls.Add(chev);
-            _descLabels.Add(chev);
+            if (withToggle)
+            {
+                toggle = new ToggleSwitch { Location = new Point(224, 27), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+                toggle.CheckedChanged += OnToggleChanged;
+                card.Controls.Add(toggle);
+                _toggles.Add(toggle);
+            }
+            else
+            {
+                Label chev = new Label { Text = "\u203A", Font = new Font("Segoe UI", 15F), Location = new Point(252, 20), Size = new Size(22, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right, Cursor = ThemeHelper.SystemHandCursor };
+                chev.Click += onClick;
+                card.Controls.Add(chev);
+                _descLabels.Add(chev);
+            }
+            return card;
+        }
+
+        private int AddPresetCard(Panel parent, string[] names, Action[] actions, int topY, List<FluentCard> groupList)
+        {
+            FluentCard card = AddCard(parent, topY, 580, 56);
+            if (groupList != null) groupList.Add(card);
+
+            Label li = new Label { Text = "\u2605", TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Symbol", 11F), Location = new Point(16, 16), Size = new Size(24, 24) };
+            Label lt = new Label { Text = "Quick Presets", Font = new Font("Segoe UI", 9.4F, FontStyle.Bold), Location = new Point(52, 17), Size = new Size(116, 22) };
+            card.Controls.Add(li);
+            card.IconControl = li;
+            card.Controls.Add(lt);
+            _titleLabels.Add(li);
+            _titleLabels.Add(lt);
+
+            int btnW = names.Length >= 4 ? 88 : 102;
+            int gap = 8;
+            int rightEdge = 564;
+            for (int i = names.Length - 1; i >= 0; i--)
+            {
+                int bx = rightEdge - btnW;
+                Action act = actions[i];
+                FluentButton btn = CreateButton(names[i], bx, 13, btnW, 30, false);
+                btn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                btn.Click += delegate
+                {
+                    act();
+                    _config.Save();
+                    if (_onConfigChanged != null) _onConfigChanged();
+                    SyncFromConfig();
+                };
+                card.Controls.Add(btn);
+                rightEdge = bx - gap;
+            }
+            return topY + 66;
         }
 
         private void BuildShakePage()
@@ -4062,12 +4354,24 @@ namespace ShakeCursor
 
             int y = 0;
             y = AddToggleCard(p, "\u2316", "Enable Shake-to-Locate", "Temporarily enlarge the cursor when shaking your mouse.", "Master switch for ShakeCursor enlargement (synced with tray Pause/Resume).", y, out _tglShakeEnabled);
+            int startIdx = _cards.Count;
+            y = AddPresetCard(p,
+                new string[] { "Subtle", "Balanced", "Snappy", "Large" },
+                new Action[]
+                {
+                    delegate { _config.EnlargedSize = 64; _config.MinStrokePx = 100; _config.MinVelocityPxPerSec = 1400; _config.ShakeThreshold = 4; _config.TimeWindowMs = 550; _config.ResetDelayMs = 400; },
+                    delegate { _config.EnlargedSize = 96; _config.MinStrokePx = 400; _config.MinVelocityPxPerSec = 1200; _config.ShakeThreshold = 4; _config.TimeWindowMs = 550; _config.ResetDelayMs = 300; },
+                    delegate { _config.EnlargedSize = 96; _config.MinStrokePx = 55; _config.MinVelocityPxPerSec = 900; _config.ShakeThreshold = 3; _config.TimeWindowMs = 450; _config.ResetDelayMs = 100; },
+                    delegate { _config.EnlargedSize = 128; _config.MinStrokePx = 50; _config.MinVelocityPxPerSec = 750; _config.ShakeThreshold = 3; _config.TimeWindowMs = 750; _config.ResetDelayMs = 1200; }
+                },
+                y, null);
             y = AddSliderCard(p, "\u21F2", "Enlarged Cursor Size", "How big the pointer grows when you shake the mouse.", "Target pixel size (32 px to 128 px).", 32, 128, 4, 4, y, out _trkSize, out _valSize);
             y = AddSliderCard(p, "\u2194", "Minimum Shake Distance", "How wide each back-and-forth swipe must be.", "Minimum horizontal travel (30 px to 800 px).", 30, 800, 50, 10, y, out _trkDistance, out _valDistance);
             y = AddSliderCard(p, "\u26A1", "Minimum Shake Speed", "How fast you must flick the mouse.", "Minimum pointer velocity (400 px/s to 2500 px/s).", 400, 2500, 100, 50, y, out _trkVelocity, out _valVelocity);
             y = AddSliderCard(p, "\u21C4", "Shake Reversals", "Direction flips needed before enlargement.", "Number of quick direction reversals (2 to 8). Mouse wheel steps by 1.", 2, 8, 1, 1, y, out _trkReversals, out _valReversals);
             y = AddSliderCard(p, "\u23F1", "Shake Detection Window", "Total time allowed to finish the shake.", "Time window (0.10 s to 1.50 s) to finish reversals.", 100, 1500, 50, 50, y, out _trkWindow, out _valWindow);
             y = AddSliderCard(p, "\u231B", "Shrink-Back Delay", "How long enlarged cursor stays after stopping.", "Hold duration (0.0 s to 3.0 s) before shrinking back.", 0, 3000, 250, 100, y, out _trkDelay, out _valDelay);
+            for (int i = startIdx; i < _cards.Count; i++) _shakeCards.Add(_cards[i]);
             page.SetContentHeight(y + 12);
         }
 
@@ -4079,11 +4383,23 @@ namespace ShakeCursor
 
             int y = 0;
             y = AddToggleCard(p, "\u2728", "Enable Pointer Motion Blur", "Draws fading afterimages of your cursor during fast movement.", "Turns on the standalone click-through layered overlay.", y, out _tglBlurEnabled);
+            int startIdx = _cards.Count;
+            y = AddPresetCard(p,
+                new string[] { "Subtle", "Balanced", "Cinematic" },
+                new Action[]
+                {
+                    delegate { _config.BlurTrailOpacity = 30; _config.BlurTrailMs = 18; _config.BlurDrawSpeedCm = 25; _config.BlurHideWhenFast = true; _config.BlurHideSpeedCm = 30; },
+                    delegate { _config.BlurTrailOpacity = 50; _config.BlurTrailMs = 25; _config.BlurDrawSpeedCm = 20; _config.BlurHideWhenFast = true; _config.BlurHideSpeedCm = 20; },
+                    delegate { _config.BlurTrailOpacity = 75; _config.BlurTrailMs = 55; _config.BlurDrawSpeedCm = 10; _config.BlurHideWhenFast = true; _config.BlurHideSpeedCm = 15; }
+                },
+                y, null);
             y = AddSliderCard(p, "\u25D0", "Trail Opacity", "Peak opacity of the afterimage trail behind your cursor.", "Trail opacity (1% to 100%). Default: 50%.", 1, 100, 5, 5, y, out _trkBlurOpacity, out _valBlurOpacity);
             y = AddSliderCard(p, "\u23F1", "Trail Length", "How long each afterimage remains visible.", "Trail length in milliseconds (10 ms to 150 ms). Default: 25 ms.", 10, 150, 5, 5, y, out _trkBlurTrailMs, out _valBlurTrailMs);
             y = AddSliderCard(p, "\u26A1", "Minimum Blur Speed", "Hand speed required before the blur trail appears.", "Minimum speed (0 to 50 cm/s). Default: 20 cm/s.", 0, 50, 5, 1, y, out _trkBlurDrawSpeed, out _valBlurDrawSpeed);
             y = AddToggleCard(p, "\u25CC", "Hide the real cursor when moving very fast", "Swaps the real pointer for an invisible cursor during very fast flicks.", "Restores automatically as soon as your hand slows or stops.", y, out _tglBlurHideFast);
+            for (int i = startIdx; i < _cards.Count; i++) _blurCards.Add(_cards[i]);
             y = AddSliderCard(p, "\u27A4", "Hide Above Speed", "Speed threshold to hide the real cursor (min 1 cm/s recommended).", "Speed in cm/s (0 to 300). Warning: Using 0 cm/s is not recommended as it will hide the cursor entirely; minimum 1 cm/s needed. Default: 20 cm/s.", 0, 300, 5, 1, y, out _trkBlurHideSpeed, out _valBlurHideSpeed);
+            _blurHideSpeedCard = _cards[_cards.Count - 1];
             page.SetContentHeight(y + 12);
         }
 
@@ -4095,9 +4411,20 @@ namespace ShakeCursor
 
             int y = 0;
             y = AddToggleCard(p, "\u25CC", "Enable Cursor Idle Fade", "Smoothly fades the mouse cursor out when idle and restores it instantly on movement.", "Captures standard system cursors and steps straight alpha down after inactivity.", y, out _tglFadeEnabled);
+            int startIdx = _cards.Count;
+            y = AddPresetCard(p,
+                new string[] { "Quick", "Balanced", "Gentle Dim" },
+                new Action[]
+                {
+                    delegate { _config.IdleFadeTimeoutSec = 3; _config.IdleFadeDurationMs = 350; _config.IdleFadeMinOpacity = 0; },
+                    delegate { _config.IdleFadeTimeoutSec = 10; _config.IdleFadeDurationMs = 600; _config.IdleFadeMinOpacity = 0; },
+                    delegate { _config.IdleFadeTimeoutSec = 15; _config.IdleFadeDurationMs = 900; _config.IdleFadeMinOpacity = 25; }
+                },
+                y, null);
             y = AddSliderCard(p, "\u23F1", "Idle Timeout", "Seconds of inactivity before the cursor begins fading out.", "Inactivity delay (1 s to 60 s). Default: 10 s.", 1, 60, 5, 1, y, out _trkFadeTimeout, out _valFadeTimeout);
             y = AddSliderCard(p, "\u231B", "Fade Duration", "How smoothly and slowly the cursor fades out.", "Fade animation duration (0 ms to 3000 ms). 0 ms hides instantly. Default: 600 ms.", 0, 3000, 100, 50, y, out _trkFadeDuration, out _valFadeDuration);
             y = AddSliderCard(p, "\u25D0", "Minimum Opacity", "Resting opacity once fully faded (0% hides completely).", "Target faded opacity (0% to 90%). Default: 0%.", 0, 90, 5, 5, y, out _trkFadeMinOpacity, out _valFadeMinOpacity);
+            for (int i = startIdx; i < _cards.Count; i++) _fadeCards.Add(_cards[i]);
             page.SetContentHeight(y + 12);
         }
 
@@ -4152,10 +4479,12 @@ namespace ShakeCursor
             y += 84;
 
             y = AddToggleCard(p, "\u2328", "Enable Global Hotkeys", "Register system-wide shortcuts to pause or toggle features without opening the tray.", "Turn off to unregister all global hotkeys immediately.", y, out _tglHotkeysEnabled);
+            int hkStart = _cards.Count;
             y = AddHotkeyCard(p, "\u23EF", "Pause / Resume All", "Toggle Shake-to-Locate, Motion Blur, and Idle Fade together.", y, out _hkPauseAll, delegate { _config.HkPauseAll = _hkPauseAll.Shortcut; OnHotkeyEdited(); });
             y = AddHotkeyCard(p, "\u2316", "Toggle Shake-to-Locate", "Enable or pause Shake-to-Locate cursor enlargement.", y, out _hkToggleShake, delegate { _config.HkToggleShake = _hkToggleShake.Shortcut; OnHotkeyEdited(); });
             y = AddHotkeyCard(p, "\u2728", "Toggle Pointer Motion Blur", "Turn Pointer Motion Blur on or off.", y, out _hkToggleBlur, delegate { _config.HkToggleBlur = _hkToggleBlur.Shortcut; OnHotkeyEdited(); });
             y = AddHotkeyCard(p, "\u25CC", "Toggle Cursor Idle Fade", "Turn Cursor Idle Fade on or off.", y, out _hkToggleFade, delegate { _config.HkToggleFade = _hkToggleFade.Shortcut; OnHotkeyEdited(); });
+            for (int i = hkStart; i < _cards.Count; i++) _hotkeyCards.Add(_cards[i]);
 
             _lblHkConflictNote = new Label { Text = "", Font = new Font("Segoe UI", 8.5F, FontStyle.Bold), ForeColor = Color.FromArgb(255, 110, 100), Location = new Point(6, y + 2), Size = new Size(568, 22) };
             p.Controls.Add(_lblHkConflictNote);
@@ -4165,9 +4494,9 @@ namespace ShakeCursor
         private int AddHotkeyCard(Panel parent, string icon, string title, string desc, int topY, out FluentHotkeyBox box, EventHandler onChanged)
         {
             FluentCard card = AddCard(parent, topY, 580, 68);
-            Label li = new Label { Text = icon, Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 20), Size = new Size(26, 26) };
-            Label lt = new Label { Text = title, Font = new Font("Segoe UI", 9.6F, FontStyle.Bold), Location = new Point(48, 13), Size = new Size(290, 20) };
-            Label ld = new Label { Text = desc, Font = new Font("Segoe UI", 8.2F), Location = new Point(48, 36), Size = new Size(300, 18) };
+            Label li = new Label { Text = icon, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 21), Size = new Size(26, 26) };
+            Label lt = new Label { Text = title, Font = new Font("Segoe UI", 9.6F, FontStyle.Bold), Location = new Point(52, 13), Size = new Size(290, 20) };
+            Label ld = new Label { Text = desc, Font = new Font("Segoe UI", 8.2F), Location = new Point(52, 36), Size = new Size(296, 18) };
 
             FluentHotkeyBox hk = new FluentHotkeyBox { Location = new Point(358, 19), Size = new Size(140, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             hk.ShortcutChanged += onChanged;
@@ -4178,6 +4507,7 @@ namespace ShakeCursor
             btnClear.Click += delegate { hk.Shortcut = ""; onChanged(hk, EventArgs.Empty); };
 
             card.Controls.Add(li); card.Controls.Add(lt); card.Controls.Add(ld); card.Controls.Add(hk); card.Controls.Add(btnClear);
+            card.IconControl = li;
             _titleLabels.Add(li); _titleLabels.Add(lt); _descLabels.Add(ld); _hotkeyBoxes.Add(hk);
             return topY + 78;
         }
@@ -4214,12 +4544,14 @@ namespace ShakeCursor
             int y = 0;
             y = AddToggleCard(p, "\u23F8", "Pause in fullscreen apps", "Automatically ignores shakes and blur in fullscreen games or videos.", "Uses SHQueryUserNotificationState to detect fullscreen apps.", y, out _tglAutoPauseFs);
             y = AddToggleCard(p, "\u21BB", "Auto-check for updates on startup", "Checks GitHub Releases silently on launch.", "Turn off to keep ShakeCursor completely offline.", y, out _tglAutoUpdate);
+            y = AddToggleCard(p, "\u2715", "Hide to tray on close", "Clicking × hides to the tray instead of exiting.", "When enabled, closing Settings keeps ShakeCursor running in the system tray.", y, out _tglCloseToTray);
 
             FluentCard themeCard = AddCard(p, y, 580, 68);
-            Label li = new Label { Text = "\u25D1", Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 20), Size = new Size(26, 26) };
-            Label lt = new Label { Text = "App Theme", Font = new Font("Segoe UI", 9.6F, FontStyle.Bold), Location = new Point(48, 13), Size = new Size(240, 20) };
-            Label ld = new Label { Text = "Follow Windows mode or lock Light, Dark, or pure-black AMOLED.", Font = new Font("Segoe UI", 8.2F), Location = new Point(48, 36), Size = new Size(360, 18) };
+            Label li = new Label { Text = "\u25D1", TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 21), Size = new Size(26, 26) };
+            Label lt = new Label { Text = "App Theme", Font = new Font("Segoe UI", 9.6F, FontStyle.Bold), Location = new Point(52, 13), Size = new Size(240, 20) };
+            Label ld = new Label { Text = "Follow Windows mode or lock Light, Dark, or pure-black AMOLED.", Font = new Font("Segoe UI", 8.2F), Location = new Point(52, 36), Size = new Size(356, 18) };
             themeCard.Controls.Add(li); themeCard.Controls.Add(lt); themeCard.Controls.Add(ld);
+            themeCard.IconControl = li;
             _titleLabels.Add(li); _titleLabels.Add(lt); _descLabels.Add(ld);
 
             _cmbTheme = new FluentDropdown { Items = new string[] { "System", "Light", "Dark", "AMOLED" }, Location = new Point(428, 19), Size = new Size(134, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -4280,13 +4612,14 @@ namespace ShakeCursor
         private int AddToggleCard(Panel parent, string icon, string title, string desc, string tip, int topY, out ToggleSwitch toggle)
         {
             FluentCard card = AddCard(parent, topY, 580, 68);
-            Label li = new Label { Text = icon, Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 20), Size = new Size(26, 26) };
-            Label lt = new Label { Text = title, Font = new Font("Segoe UI", 9.6F, FontStyle.Bold), Location = new Point(48, 13), Size = new Size(440, 20) };
-            Label ld = new Label { Text = desc, Font = new Font("Segoe UI", 8.2F), Location = new Point(48, 36), Size = new Size(440, 18) };
+            Label li = new Label { Text = icon, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 21), Size = new Size(26, 26) };
+            Label lt = new Label { Text = title, Font = new Font("Segoe UI", 9.6F, FontStyle.Bold), Location = new Point(52, 13), Size = new Size(436, 20) };
+            Label ld = new Label { Text = desc, Font = new Font("Segoe UI", 8.2F), Location = new Point(52, 36), Size = new Size(436, 18) };
             toggle = new ToggleSwitch { Location = new Point(516, 22), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             toggle.CheckedChanged += OnToggleChanged;
 
             card.Controls.Add(li); card.Controls.Add(lt); card.Controls.Add(ld); card.Controls.Add(toggle);
+            card.IconControl = li;
             _toolTip.SetToolTip(card, tip); _toolTip.SetToolTip(lt, tip); _toolTip.SetToolTip(ld, tip); _toolTip.SetToolTip(toggle, tip);
 
             _titleLabels.Add(li); _titleLabels.Add(lt); _descLabels.Add(ld); _toggles.Add(toggle);
@@ -4296,15 +4629,16 @@ namespace ShakeCursor
         private int AddSliderCard(Panel parent, string icon, string title, string desc, string tip, int min, int max, int snapStep, int wheelStep, int topY, out FluentSlider slider, out Label valLabel)
         {
             FluentCard card = AddCard(parent, topY, 580, 92);
-            Label li = new Label { Text = icon, Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 14), Size = new Size(26, 26) };
-            Label lt = new Label { Text = title, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(48, 11), Size = new Size(360, 20) };
-            Label ld = new Label { Text = desc, Font = new Font("Segoe UI", 8.1F), Location = new Point(48, 32), Size = new Size(400, 16) };
+            Label li = new Label { Text = icon, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Symbol", 12F), Location = new Point(16, 15), Size = new Size(26, 26) };
+            Label lt = new Label { Text = title, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(52, 11), Size = new Size(356, 20) };
+            Label ld = new Label { Text = desc, Font = new Font("Segoe UI", 8.1F), Location = new Point(52, 32), Size = new Size(396, 16) };
             valLabel = new Label { Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight, Location = new Point(452, 12), Size = new Size(110, 20), Anchor = AnchorStyles.Top | AnchorStyles.Right };
 
-            slider = new FluentSlider { Minimum = min, Maximum = max, SnapStep = snapStep, WheelStep = wheelStep, Location = new Point(40, 56), Size = new Size(524, 26), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            slider = new FluentSlider { Minimum = min, Maximum = max, SnapStep = snapStep, WheelStep = wheelStep, Location = new Point(44, 56), Size = new Size(520, 26), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             slider.ValueChanged += OnSliderChanged;
 
             card.Controls.Add(li); card.Controls.Add(lt); card.Controls.Add(ld); card.Controls.Add(valLabel); card.Controls.Add(slider);
+            card.IconControl = li;
             _toolTip.SetToolTip(lt, tip); _toolTip.SetToolTip(ld, tip); _toolTip.SetToolTip(valLabel, tip); _toolTip.SetToolTip(slider, tip);
 
             _titleLabels.Add(li); _titleLabels.Add(lt); _descLabels.Add(ld); _valueLabels.Add(valLabel); _sliders.Add(slider);
@@ -4316,6 +4650,7 @@ namespace ShakeCursor
             if (_tglAutoPauseFs == null) return;
             _isSyncing = true;
             _tglAutoPauseFs.SetCheckedImmediate(_config.AutoPauseFullscreen);
+            if (_tglHomeFs != null) _tglHomeFs.SetCheckedImmediate(_config.AutoPauseFullscreen);
             _isSyncing = false;
             UpdateHomeSummaries();
         }
@@ -4352,6 +4687,7 @@ namespace ShakeCursor
 
             _tglAutoPauseFs.SetCheckedImmediate(_config.AutoPauseFullscreen);
             _tglAutoUpdate.SetCheckedImmediate(_config.AutoCheckUpdates);
+            _tglCloseToTray.SetCheckedImmediate(_config.CloseToTray);
             _cmbTheme.SelectedItem = _config.ThemeMode;
 
             UpdateLabels();
@@ -4401,20 +4737,28 @@ namespace ShakeCursor
         private void OnToggleChanged(object sender, EventArgs e)
         {
             if (_isSyncing) return;
-            if (sender == _tglShakeEnabled)
+            if (sender == _tglShakeEnabled || sender == _tglHomeShake)
             {
+                bool wantOn = (sender == _tglShakeEnabled) ? _tglShakeEnabled.Checked : _tglHomeShake.Checked;
                 bool shakePaused = _isShakePausedGetter != null && _isShakePausedGetter();
-                if (_tglShakeEnabled.Checked == shakePaused && _onToggleShakePause != null)
+                if (wantOn == shakePaused && _onToggleShakePause != null)
                     _onToggleShakePause();
                 RefreshPauseState();
                 return;
             }
-            _config.MotionBlurEnabled = _tglBlurEnabled.Checked;
-            _config.BlurHideWhenFast = _tglBlurHideFast.Checked;
-            _config.IdleFadeEnabled = _tglFadeEnabled.Checked;
-            _config.GlobalHotkeysEnabled = _tglHotkeysEnabled.Checked;
-            _config.AutoPauseFullscreen = _tglAutoPauseFs.Checked;
-            _config.AutoCheckUpdates = _tglAutoUpdate.Checked;
+
+            if (sender == _tglHomeBlur) _config.MotionBlurEnabled = _tglHomeBlur.Checked;
+            else if (sender == _tglBlurEnabled) _config.MotionBlurEnabled = _tglBlurEnabled.Checked;
+            else if (sender == _tglBlurHideFast) _config.BlurHideWhenFast = _tglBlurHideFast.Checked;
+            else if (sender == _tglHomeFade) _config.IdleFadeEnabled = _tglHomeFade.Checked;
+            else if (sender == _tglFadeEnabled) _config.IdleFadeEnabled = _tglFadeEnabled.Checked;
+            else if (sender == _tglHomeHotkeys) _config.GlobalHotkeysEnabled = _tglHomeHotkeys.Checked;
+            else if (sender == _tglHotkeysEnabled) _config.GlobalHotkeysEnabled = _tglHotkeysEnabled.Checked;
+            else if (sender == _tglHomeFs) _config.AutoPauseFullscreen = _tglHomeFs.Checked;
+            else if (sender == _tglAutoPauseFs) _config.AutoPauseFullscreen = _tglAutoPauseFs.Checked;
+            else if (sender == _tglAutoUpdate) _config.AutoCheckUpdates = _tglAutoUpdate.Checked;
+            else if (sender == _tglCloseToTray) _config.CloseToTray = _tglCloseToTray.Checked;
+
             _config.Save();
             if (_onConfigChanged != null) _onConfigChanged();
             RefreshHotkeyConflicts();
@@ -4544,7 +4888,13 @@ namespace ShakeCursor
 
             _btnToggleNav.DarkMode = _darkMode; _btnToggleNav.AmoledMode = _amoledMode; _btnToggleNav.Invalidate();
             foreach (KeyValuePair<string, FluentNavButton> kv in _navButtons) { kv.Value.DarkMode = _darkMode; kv.Value.AmoledMode = _amoledMode; kv.Value.Invalidate(); }
-            foreach (FluentCard c in _cards) { c.DarkMode = _darkMode; c.AmoledMode = _amoledMode; c.Invalidate(); }
+            foreach (FluentCard c in _cards)
+            {
+                c.DarkMode = _darkMode;
+                c.AmoledMode = _amoledMode;
+                if (c.IconControl != null && c.IconControl.Visible) c.IconControl.Visible = false;
+                c.Invalidate();
+            }
             foreach (Label l in _titleLabels) l.ForeColor = fg;
             foreach (Label l in _valueLabels) l.ForeColor = acc;
             foreach (Label l in _descLabels) l.ForeColor = sub;
@@ -4559,7 +4909,7 @@ namespace ShakeCursor
 
             _cmbTheme.DarkMode = _darkMode; _cmbTheme.AmoledMode = _amoledMode; _cmbTheme.Invalidate();
             RefreshPauseState();
-            if (IsHandleCreated) ThemeHelper.ApplyWindowBackdrop(Handle, _darkMode);
+            if (IsHandleCreated) ThemeHelper.ApplyWindowBackdrop(Handle, _darkMode, true, _amoledMode);
         }
 
         public void RefreshPauseState()
@@ -4574,12 +4924,87 @@ namespace ShakeCursor
 
             _isSyncing = true;
             if (_tglShakeEnabled != null) _tglShakeEnabled.SetCheckedImmediate(!shakePaused);
+            if (_tglHomeShake != null) _tglHomeShake.SetCheckedImmediate(!shakePaused);
             if (_tglBlurEnabled != null) _tglBlurEnabled.SetCheckedImmediate(_config.MotionBlurEnabled);
+            if (_tglHomeBlur != null) _tglHomeBlur.SetCheckedImmediate(_config.MotionBlurEnabled);
             if (_tglFadeEnabled != null) _tglFadeEnabled.SetCheckedImmediate(_config.IdleFadeEnabled);
+            if (_tglHomeFade != null) _tglHomeFade.SetCheckedImmediate(_config.IdleFadeEnabled);
             if (_tglHotkeysEnabled != null) _tglHotkeysEnabled.SetCheckedImmediate(_config.GlobalHotkeysEnabled);
+            if (_tglHomeHotkeys != null) _tglHomeHotkeys.SetCheckedImmediate(_config.GlobalHotkeysEnabled);
+            if (_tglAutoPauseFs != null) _tglAutoPauseFs.SetCheckedImmediate(_config.AutoPauseFullscreen);
+            if (_tglHomeFs != null) _tglHomeFs.SetCheckedImmediate(_config.AutoPauseFullscreen);
             _isSyncing = false;
 
+            UpdateFeatureEnabledStates();
             UpdateHomeSummaries();
+        }
+
+        private void UpdateFeatureEnabledStates()
+        {
+            bool shakeOn = !(_isShakePausedGetter != null && _isShakePausedGetter());
+            bool blurOn = _config.MotionBlurEnabled;
+            bool fadeOn = _config.IdleFadeEnabled;
+            bool hkOn = _config.GlobalHotkeysEnabled;
+            bool fsOn = _config.AutoPauseFullscreen;
+
+            Color fg = ThemeHelper.GetTextColor(_darkMode);
+            Color sub = ThemeHelper.GetSubTextColor(_darkMode);
+            Color acc = ThemeHelper.GetAccentColor(_darkMode);
+            Color dimFg = _amoledMode
+                ? Color.FromArgb(110, 116, 128)
+                : (_darkMode ? Color.FromArgb(128, 134, 146) : Color.FromArgb(122, 130, 144));
+            Color dimSub = _amoledMode
+                ? Color.FromArgb(74, 78, 88)
+                : (_darkMode ? Color.FromArgb(92, 97, 108) : Color.FromArgb(146, 154, 168));
+
+            // Dim disabled/paused Home tiles visually while keeping their inline toggles clickable
+            SetSingleCardEnabled(_homeShakeCard, shakeOn, true, fg, sub, acc, dimFg, dimSub);
+            SetSingleCardEnabled(_homeBlurCard, blurOn, true, fg, sub, acc, dimFg, dimSub);
+            SetSingleCardEnabled(_homeFadeCard, fadeOn, true, fg, sub, acc, dimFg, dimSub);
+            SetSingleCardEnabled(_homeHotkeysCard, hkOn, true, fg, sub, acc, dimFg, dimSub);
+            SetSingleCardEnabled(_homeFsCard, fsOn, true, fg, sub, acc, dimFg, dimSub);
+
+            // Tint active icon badges on non-dimmed cards
+            foreach (FluentCard c in _cards)
+            {
+                if (c.IconControl is Label && !c.Dimmed)
+                    c.IconControl.ForeColor = acc;
+            }
+
+            SetCardGroupEnabled(_shakeCards, shakeOn, fg, sub, acc, dimFg, dimSub);
+            SetCardGroupEnabled(_blurCards, blurOn, fg, sub, acc, dimFg, dimSub);
+            SetSingleCardEnabled(_blurHideSpeedCard, blurOn && _config.BlurHideWhenFast, false, fg, sub, acc, dimFg, dimSub);
+            SetCardGroupEnabled(_fadeCards, fadeOn, fg, sub, acc, dimFg, dimSub);
+            SetCardGroupEnabled(_hotkeyCards, hkOn, fg, sub, acc, dimFg, dimSub);
+        }
+
+        private void SetCardGroupEnabled(List<FluentCard> cards, bool enabled, Color fg, Color sub, Color acc, Color dimFg, Color dimSub)
+        {
+            for (int i = 0; i < cards.Count; i++)
+                SetSingleCardEnabled(cards[i], enabled, false, fg, sub, acc, dimFg, dimSub);
+        }
+
+        private void SetSingleCardEnabled(FluentCard card, bool enabled, bool keepInteractive, Color fg, Color sub, Color acc, Color dimFg, Color dimSub)
+        {
+            if (card == null) return;
+            card.Dimmed = !enabled;
+            foreach (Control ctrl in card.Controls)
+            {
+                if (ctrl is Label)
+                {
+                    Label lbl = (Label)ctrl;
+                    if (ctrl == card.IconControl) lbl.ForeColor = enabled ? acc : dimSub;
+                    else if (_valueLabels.Contains(lbl)) lbl.ForeColor = enabled ? acc : dimFg;
+                    else if (_descLabels.Contains(lbl)) lbl.ForeColor = enabled ? sub : dimSub;
+                    else lbl.ForeColor = enabled ? fg : dimFg;
+                }
+                else
+                {
+                    ctrl.Enabled = keepInteractive ? true : enabled;
+                    ctrl.Invalidate();
+                }
+            }
+            card.Invalidate();
         }
 
         private void SetInlineUpdateStatus(int state, string headline, string subline, string url)
@@ -4592,7 +5017,7 @@ namespace ShakeCursor
                 widgets[i].Headline = headline;
                 widgets[i].Subline = subline;
                 widgets[i].ReleaseUrl = url;
-                widgets[i].Cursor = state == 2 ? Cursors.Hand : Cursors.Default;
+                widgets[i].Cursor = state == 2 ? ThemeHelper.SystemHandCursor : Cursors.Default;
                 widgets[i].Invalidate();
             }
         }
@@ -4657,6 +5082,55 @@ namespace ShakeCursor
             base.Dispose(disposing);
         }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (e.CloseReason == CloseReason.UserClosing)
+            {
+                FlushPendingSave();
+                bool shouldHide = _config.CloseToTray;
+
+                if (!_config.HasShownCloseToTrayPrompt)
+                {
+                    DialogResult res = MessageBox.Show(
+                        this,
+                        "Clicking the Close (×) button can hide ShakeCursor to the system tray so features keep running in the background.\n\n" +
+                        "You can change this anytime in Settings.\n\n" +
+                        "Yes — Hide to tray (recommended)\n" +
+                        "No — Quit ShakeCursor completely\n" +
+                        "Cancel — Keep this window open",
+                        "ShakeCursor - Close Behavior",
+                        MessageBoxButtons.YesNoCancel,
+                        MessageBoxIcon.Information);
+
+                    if (res == DialogResult.Cancel)
+                    {
+                        e.Cancel = true;
+                        return;
+                    }
+
+                    _config.HasShownCloseToTrayPrompt = true;
+                    _config.CloseToTray = (res == DialogResult.Yes);
+                    _config.Save();
+                    if (_tglCloseToTray != null)
+                    {
+                        _isSyncing = true;
+                        _tglCloseToTray.SetCheckedImmediate(_config.CloseToTray);
+                        _isSyncing = false;
+                    }
+                    shouldHide = _config.CloseToTray;
+                }
+
+                if (shouldHide)
+                {
+                    e.Cancel = true;
+                    Hide();
+                    SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
+                    return;
+                }
+            }
+            base.OnFormClosing(e);
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             FlushPendingSave();
@@ -4687,6 +5161,8 @@ namespace ShakeCursor
         private bool _wasBlurActiveBeforePauseAll = false;
         private bool _wasFadeActiveBeforePauseAll = false;
         private SynchronizationContext _uiSyncContext;
+        private EventWaitHandle _showSettingsEvent;
+        private RegisteredWaitHandle _showSettingsWait;
 
         private const int WH_MOUSE_LL = 14;
         private const int WM_MOUSEMOVE = 0x0200;
@@ -4719,6 +5195,21 @@ namespace ShakeCursor
         public ShakeCursorContext(bool openSettingsOnStart)
         {
             _uiSyncContext = SynchronizationContext.Current;
+            if (_uiSyncContext == null)
+            {
+                _uiSyncContext = new WindowsFormsSynchronizationContext();
+                SynchronizationContext.SetSynchronizationContext(_uiSyncContext);
+            }
+            try
+            {
+                _showSettingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ShakeCursor_ShowSettings_Event");
+                _showSettingsWait = ThreadPool.RegisterWaitForSingleObject(_showSettingsEvent, delegate
+                {
+                    if (_uiSyncContext != null)
+                        _uiSyncContext.Post(delegate { ShowSettings(); }, null);
+                }, null, -1, false);
+            }
+            catch { }
             AppConfig.CleanLegacyRegistryRun();
             _config.Load();
             _isShakePaused = _config.ShakePaused;
@@ -4743,6 +5234,9 @@ namespace ShakeCursor
                 delegate { return _currentSize > _config.DefaultSize || (_blurEngine != null && _blurEngine.IsBlankActive); },
                 SetCursorsModifiedFlag,
                 _uiSyncContext);
+
+            _blurEngine.SetFadedCheck(delegate { return _idleFadeEngine != null && _idleFadeEngine.IsFadedOrSettling; });
+            _idleFadeEngine.OnRestored = delegate { if (_blurEngine != null) _blurEngine.InvalidateSprites(); };
 
             _hotkeyManager = new GlobalHotkeyManager();
             _hotkeyManager.HotkeyPressed += OnGlobalHotkeyPressed;
@@ -5172,7 +5666,8 @@ namespace ShakeCursor
             {
                 MSLLHOOKSTRUCT hs = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
                 int x = hs.pt.x, y = hs.pt.y;
-                if (_blurEngine != null) _blurEngine.PushMouseSample(x, y);
+                if (_blurEngine != null && (_idleFadeEngine == null || !_idleFadeEngine.IsFadedOrSettling))
+                    _blurEngine.PushMouseSample(x, y);
                 if (_isShakePaused) return CallNextHookEx(_hookId, nCode, wParam, lParam);
 
                 long now = Stopwatch.GetTimestamp();
@@ -5209,6 +5704,8 @@ namespace ShakeCursor
 
         protected override void Dispose(bool disposing)
         {
+            if (_showSettingsWait != null) { _showSettingsWait.Unregister(null); _showSettingsWait = null; }
+            if (_showSettingsEvent != null) { _showSettingsEvent.Dispose(); _showSettingsEvent = null; }
             if (_hotkeyManager != null) { _hotkeyManager.Dispose(); _hotkeyManager = null; }
             if (_idleFadeEngine != null) { _idleFadeEngine.Dispose(); _idleFadeEngine = null; }
             if (_blurEngine != null) { _blurEngine.Dispose(); _blurEngine = null; }
@@ -5251,9 +5748,24 @@ namespace ShakeCursor
 
     static class Program
     {
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
         [STAThread]
         static void Main(string[] args)
         {
+            try
+            {
+                if (!SetProcessDpiAwarenessContext(new IntPtr(-4)))
+                    SetProcessDPIAware();
+            }
+            catch
+            {
+                try { SetProcessDPIAware(); } catch { }
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
@@ -5268,7 +5780,21 @@ namespace ShakeCursor
             if (cleanupStartup) AppConfig.DeleteStartupCopyWithRetry();
             else if (TryInstallToStartup()) return;
 
-            Application.Run(new ShakeCursorContext(openSettings));
+            bool createdNew;
+            using (Mutex singleInstance = new Mutex(true, @"Local\ShakeCursor_SingleInstance", out createdNew))
+            {
+                if (!createdNew)
+                {
+                    try
+                    {
+                        using (EventWaitHandle showEvt = EventWaitHandle.OpenExisting(@"Local\ShakeCursor_ShowSettings_Event"))
+                            showEvt.Set();
+                    }
+                    catch { }
+                    return;
+                }
+                Application.Run(new ShakeCursorContext(openSettings));
+            }
         }
 
         private static bool TryInstallToStartup()

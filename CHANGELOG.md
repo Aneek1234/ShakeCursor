@@ -2,6 +2,29 @@
 
 All notable changes to **ShakeCursor** are documented in this file.
 
+## [1.4.2] - 2027-01-01
+
+> **5,854 lines of code** in a single C# file (`ShakeCursor.cs`), compiling to **~135 KB** with zero external DLLs, **0.5 - 1.5 MB idle RAM**, and **0% idle CPU**.
+
+### Added
+- **Home Inline Quick-Toggles:** Added working toggle switches directly on Home dashboard cards (**Shake-to-Locate**, **Pointer Motion Blur**, **Cursor Idle Fade**, **Global Hotkeys**, and **Fullscreen Auto-Pause**) so features can be toggled in one click.
+- **1-Click Quick Presets:** Added Quick Preset bars for **Shake Detection** (*Subtle*, *Balanced*, *Snappy*, *Large*), **Pointer Motion Blur** (*Subtle*, *Balanced*, *Cinematic*), and **Cursor Idle Fade** (*Quick*, *Balanced*, *Gentle Dim*).
+- **Per-Monitor v2 DPI Awareness:** Added `SetProcessDpiAwarenessContext` (`PER_MONITOR_AWARE_V2`) and DPI-scaled layout/scroll metrics so the Settings UI stays razor-sharp at 125%–150%+ Windows scaling.
+- **Hide to Tray on Close (`×`):** Added a **Hide to tray on close** toggle in Settings with a one-time close-behavior prompt, replacing the redundant footer **Hide to Tray** button and anchoring **Pause All** cleanly to the right edge.
+- **Single-Instance Guard:** Re-launching `ShakeCursor.exe` while already running now brings up the existing Settings window instead of spawning a duplicate tray icon and mouse hook.
+- **Native Windows 11 Iconography & Visual Polish:** Upgraded sidebar and Home card icons to **Segoe Fluent Icons** (with automatic `Segoe MDL2 Assets` fallback on Windows 10) inside dead-centered accent-tinted badges, added high-contrast vertical sidebar and card gradients, matched the title bar color (`DWMWA_CAPTION_COLOR`) to Light/Dark/AMOLED themes, and switched hover pointers from legacy WinForms `Cursors.Hand` to the native Windows system hand cursor.
+- **Theme-Aware Disabled Dimming:** Inactive/paused tiles dim with darker recessed cards in Dark and Light modes, while **AMOLED** keeps pure-black outline-only cards and fades only the text.
+
+### Changed
+- **Shake Detection Defaults (`Balanced`):** Updated default **Minimum Shake Distance** from `80 px` to **`400 px`** and **Shrink-Back Delay** from `0.5 s` to **`0.3 s`** (`Snappy` preset uses `0.1 s`).
+
+### Fixed
+- **Faded Cursor Motion Blur Trail:** Fixed a race where moving an idle-faded cursor caused `MotionBlurEngine` to snapshot the still-faded pointer; initialized `WindowsFormsSynchronizationContext` on startup, added a `60 ms` post-restore settle window (`IsFadedOrSettling`), locked `GrabSprite` under `_cursorApiLock`, and invalidated stale sprite caches on restore.
+- **Zero-Syscall Mouse Hook Path:** Cached virtual screen dimensions in `MotionBlurEngine` instead of calling `GetSystemMetrics` on every mouse move.
+- **Home Label Mnemonic:** Disabled mnemonic parsing on dashboard card titles so `Settings & Theme` renders without an underline.
+
+---
+
 ## [1.4.1] - 2026-12-28
 
 > **5,000+ lines of code** maintained in a single C# file (`ShakeCursor.cs`) with zero external DLLs, **0.5 - 1.5 MB idle RAM**, and **0% idle CPU**.

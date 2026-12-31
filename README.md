@@ -1,12 +1,12 @@
 # ShakeCursor
 
-Get **macOS Shake-to-Locate cursor on Windows 11 and Windows 10** with a lightweight, zero-dependency utility built inside a **single C# file** (`.NET Framework 4.x`). Shake your mouse to enlarge the cursor, add smooth **Pointer Motion Blur**, and **auto-hide the mouse cursor when idle** with **Cursor Idle Fade**, all controlled by system-wide global hotkeys and a Fluent Design Settings UI with zero external DLLs.
+Get **macOS Shake-to-Locate cursor on Windows 11 and Windows 10** with a lightweight, zero-dependency utility built inside a **single C# file** (`.NET Framework 4.x`). Shake your mouse to enlarge the cursor, add smooth **Pointer Motion Blur**, and **auto-hide the mouse cursor when idle** with **Cursor Idle Fade**, all controlled by system-wide global hotkeys and a native Windows 11 Fluent Design Settings UI with zero external DLLs.
 
-> **Current Release:** `v1.4.1`
+> **Current Release:** `v1.4.2`
 >
-> | Single C# File | Codebase | Dependencies | Idle RAM | Idle CPU |
-> | :---: | :---: | :---: | :---: | :---: |
-> | **`ShakeCursor.cs`** | **5,000+ lines** | **0 DLLs** | **0.5 - 1.5 MB** | **0%** |
+> | Single C# File | Codebase | Binary Size | Dependencies | Idle RAM | Idle CPU |
+> | :---: | :---: | :---: | :---: | :---: | :---: |
+> | **`ShakeCursor.cs`** | **5,854 lines** | **~135 KB** | **0 DLLs** | **0.5 - 1.5 MB** | **0%** |
 
 > **⚠️ Windows 11 Smart App Control False Flag Notice**
 >
@@ -27,37 +27,39 @@ Get **macOS Shake-to-Locate cursor on Windows 11 and Windows 10** with a lightwe
 
 https://github.com/user-attachments/assets/edb89bdf-37b6-4761-b434-39be4cf3896a
 
-**Amoled Theme Preview (New)**
+**AMOLED Theme Preview**
 <img width="922" height="682" alt="image" src="https://github.com/user-attachments/assets/7d044e29-8583-4272-a232-26fdfc50a200" />
-
 
 ---
 
-## Features (v1.4.1)
+## Features (v1.4.2)
 
 ### Shake Mouse to Enlarge Cursor (macOS Shake-to-Locate for Windows)
 - **Scales All Standard Cursor States:** Enlarges arrow, text I-beam, hand pointer, resize arrows, crosshair, busy/working cursors, and more.
-- **Master Toggle & Persistent State:** Enable or pause Shake-to-Locate from Settings or the tray; your active/paused state is remembered across restarts.
+- **1-Click Quick Presets:** Switch instantly between **Subtle**, **Balanced**, **Snappy** (`0.1 s` shrink-back), and **Large** presets.
+- **Master Toggle & Persistent State:** Enable or pause Shake-to-Locate from Home, Shake Detection, or the tray; your active/paused state is remembered across restarts.
 - **Customizable Sliders** (with hover tooltips):
   - **Enlarged Cursor Size** (`32 px` - `128 px`, default `96 px`)
-  - **Minimum Shake Distance** (`30 px` - `800 px`, default `80 px`)
+  - **Minimum Shake Distance** (`30 px` - `800 px`, default `400 px`)
   - **Minimum Shake Speed** (`400 px/s` - `2500 px/s`, default `1200 px/s`)
   - **Shake Reversals** (`2` - `8` shakes, default `4`; mouse wheel steps by `1`)
   - **Shake Detection Window** (`0.10 s` - `1.50 s`, default `0.55 s`)
-  - **Shrink-Back Delay** (`0.0 s` - `3.0 s`, default `0.5 s`)
+  - **Shrink-Back Delay** (`0.0 s` - `3.0 s`, default `0.3 s`)
 - **Smart 8-Shake Prompt:** Offers to switch the detection window to the recommended `1.10 s` when setting **Shake Reversals** to `8` under `1.00 s`.
 - **Fixed `Test Size` Preview:** Holds the enlarged cursor for a dedicated `1.5 s` preview, independent of **Shrink-Back Delay**.
 - **Crash-Safe Cursor Recovery:** Persists a `CursorsModified` flag in `settings.ini` so default Windows cursors are automatically restored on next launch if the app exits unexpectedly.
 
 ### Pointer Motion Blur *(Experimental)*
 - **Standalone Layered Engine:** Draws fading afterimages of your cursor during fast movement using a click-through layered overlay (no `explorer.exe` injection).
-- **Enlarged Cursor Sync:** Scales dynamically with the live enlarged cursor size and restores your active enlarged size after fast flicks.
-- **Ultra-Low Idle Footprint:** Pre-allocated frame buffers, dirty-rect `UpdateLayeredWindowIndirect` updates, `1x1` overlay shrinking, and automatic working-set trimming.
+- **1-Click Quick Presets:** Choose between **Subtle**, **Balanced**, and **Cinematic** trail profiles.
+- **Enlarged Cursor & Idle Fade Sync:** Scales dynamically with the live enlarged cursor size, restores your active enlarged size after fast flicks, and waits for Idle Fade restoration so trails never snapshot a faded cursor.
+- **Ultra-Low Idle Footprint:** Pre-allocated frame buffers, cached virtual screen bounds, dirty-rect `UpdateLayeredWindowIndirect` updates, `1x1` overlay shrinking, and automatic working-set trimming.
 - **Display-Aware Pacing:** Adapts to real monitor refresh rate (`500 / hz`) and physical pixel density (`PixelsPerCm`), with Windows 11 timer unthrottling when hidden in the tray.
 - **Configurable Sliders:** **Trail Opacity** (`50%`), **Trail Length** (`25 ms`), **Minimum Blur Speed** (`20 cm/s`), **Hide the real cursor when moving very fast** (`On`), and **Hide Above Speed** (`0` - `300 cm/s`, default `20 cm/s`; minimum `1 cm/s` recommended).
 
 ### Auto-Hide Mouse Cursor When Idle - Cursor Idle Fade *(Experimental)*
 - **Smooth Inactivity Fade:** Fades standard system cursors out smoothly after a set idle period and restores them immediately on mouse movement, click, or scroll.
+- **1-Click Quick Presets:** Choose between **Quick**, **Balanced**, and **Gentle Dim** profiles.
 - **Configurable Sliders:** **Idle Timeout** (`1 s` - `60 s`, default `10 s`), **Fade Duration** (`0 ms` - `3000 ms`, default `600 ms`), and **Minimum Opacity** (`0%` - `90%`, default `0%`).
 - **Low-Overhead Idle Arming:** Sleeps for the remaining idle window instead of polling continuously, keeping idle CPU at `0%`.
 
@@ -66,20 +68,23 @@ https://github.com/user-attachments/assets/edb89bdf-37b6-4761-b434-39be4cf3896a
 - **Click-to-Record & Conflict Detection:** Click any shortcut box to record a key combo, press `Esc` to cancel, or click **Clear** to disable. Conflicting shortcuts already reserved by Windows or another app are highlighted in red.
 
 ### Fluent Design Settings UI & System
-- **Fluent Navigation & Frosted Cards:** Collapsible left navigation rail with smooth slide animations, frosted elevated cards, custom thin themed scrollbars, animated pill toggle switches, custom rounded sliders, and a rounded dropdown menu.
-- **Theme & Accent Sync:** Choose between `System`, `Light`, `Dark`, and pure-black **`AMOLED`** modes (with a one-time first-run AMOLED prompt); follows Windows theme changes live and syncs active indicators with your Windows accent colour.
+- **Home Control Center:** Inline quick-toggles on every feature card with dimmed/disabled visual feedback for paused features.
+- **Native Windows 11 Polish:** Per-Monitor v2 DPI awareness, **Segoe Fluent Icons** (with Windows 10 `Segoe MDL2 Assets` fallback) inside centered icon badges, high-contrast vertical sidebar and card gradients, seamless theme-matched title bars, native Windows system hand cursors, custom thin themed scrollbars, animated pill toggle switches, and custom rounded sliders.
+- **Theme & Accent Sync:** Choose between `System`, `Light`, `Dark`, and pure-black outline-only **`AMOLED`** modes (with a one-time first-run AMOLED prompt); follows Windows theme changes live and syncs active indicators with your Windows accent colour.
+- **Close-to-Tray & Single-Instance Behavior:** Clicking `×` hides to the system tray (configurable in Settings with a one-time prompt), and re-launching `ShakeCursor.exe` focuses the existing Settings window.
 - **4-State System Tray Icon:** Shows a trailed cursor when Pointer Motion Blur is active vs. a standard cursor when off, paired with the green Play / red Pause badge for Shake-to-Locate.
 - **Unified Footer Controls:** **Pause All / Resume All** pauses and resumes all features together, while **Reset Defaults** is context-aware per page.
 - **Rate-Limit-Free Inline Update Checker:** Uses `HEAD /releases/latest` redirect detection directly from **Home** or **Settings**.
 - **Auto-Pause in Fullscreen Apps:** Automatically pauses Shake-to-Locate, Motion Blur, and Idle Fade during fullscreen games, videos, and presentations.
 - **Automatic Startup Self-Update:** Running a newer `ShakeCursor.exe` automatically replaces any older copy installed in your Windows Startup folder and relaunches it.
-- **Portable Config Persistence:** Saves all preferences to `%APPDATA%\ShakeCursor\settings.ini`.
+- **Portable Config Persistence:** Saves all preferences atomically to `%APPDATA%\ShakeCursor\settings.ini`.
 
 ---
 
 ## Known Issues & Roadmap
 
 - **Start Menu / Shell Z-Order:** The real cursor stays visible and Shake-to-Locate enlargement works over the Start menu, Search, and Taskbar, while the Pointer Motion Blur trail pauses over Windows 11 modal shell overlays (Start menu, Notification Center) due to OS z-order bands.
+- **Elevated Windows (Task Manager / Admin Apps):** Windows UIPI restricts low-level mouse hooks over elevated windows as a security boundary, so Pointer Motion Blur switches to a lightweight `GetCursorPos` fallback poll—which can make the discrete afterimage mesh slightly more visible during fast flicks.
 - **Upcoming:** **Desktop Marquee Fade** (under construction).
 
 ---
